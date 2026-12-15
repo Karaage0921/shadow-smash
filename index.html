@@ -1,0 +1,3334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SHADOW SMASH - 3ボタン乱闘アクション</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Noto+Sans+JP:wght@500;700;900&display=swap');
+
+        body {
+            background-color: #070b14;
+            color: #f8fafc;
+            font-family: 'Noto+Sans+JP', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .title-font {
+            font-family: 'Black Ops One', 'Noto Sans JP', sans-serif;
+            letter-spacing: 0.05em;
+        }
+
+        .game-shadow {
+            box-shadow: 0 0 60px rgba(56, 189, 248, 0.2), 0 0 20px rgba(0, 0, 0, 0.9);
+        }
+
+        .menu-aura-bg {
+            background:
+                radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.16), transparent 45%),
+                radial-gradient(circle at 80% 25%, rgba(244, 114, 182, 0.16), transparent 45%),
+                radial-gradient(circle at 50% 85%, rgba(99, 102, 241, 0.2), transparent 55%),
+                rgba(2, 6, 23, 0.92);
+        }
+
+        .title-glow {
+            filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.35)) drop-shadow(0 0 36px rgba(168, 85, 247, 0.25));
+        }
+
+        .touch-btn {
+            background: rgba(15, 23, 42, 0.78);
+            border: 2px solid rgba(148, 163, 184, 0.45);
+            backdrop-filter: blur(4px);
+            transition: transform 0.06s, background-color 0.06s;
+        }
+        .touch-btn:active, .touch-btn.active {
+            transform: scale(0.92);
+            background: rgba(56, 189, 248, 0.35);
+            border-color: #38bdf8;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center relative bg-[#070b14]">
+
+    <div id="game-wrapper" class="relative flex items-center justify-center w-full h-full max-w-[1280px] max-h-[720px]">
+        <canvas id="gameCanvas" class="w-full h-full object-contain game-shadow bg-slate-950 rounded-none sm:rounded-xl border border-slate-800/80"></canvas>
+
+        <button id="menu-btn" onclick="openMenu()" class="hidden absolute top-3 right-3 z-20 px-3 py-1.5 rounded-lg bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition cursor-pointer">
+            ☰ メニュー
+        </button>
+
+        <div id="training-bar" class="hidden absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 bg-slate-950/85 border border-cyan-500/40 rounded-xl px-2.5 py-1.5 backdrop-blur-md text-[11px]">
+            <span class="font-black text-cyan-300 px-1">🎯 練習モード</span>
+            <button onclick="fillTrainingMeter()" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold transition cursor-pointer">
+                ⚡ ゲージ100%
+            </button>
+            <button onclick="resetTrainingDamage()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold transition cursor-pointer">
+                ♻️ %リセット
+            </button>
+            <button id="btn-toggle-dummy" onclick="toggleTrainingDummy()" class="px-2 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white font-bold transition cursor-pointer">
+                🤖 相手: サンドバッグ
+            </button>
+            <button onclick="openGuideModal()" class="px-2 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold transition cursor-pointer">
+                📖 操作一覧
+            </button>
+        </div>
+
+        <div id="guide-modal" class="hidden absolute inset-0 z-40 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+            <div class="w-full max-w-2xl bg-slate-900 border border-cyan-500/40 rounded-2xl p-4 sm:p-5 text-left shadow-2xl max-h-[90vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
+                    <div>
+                        <span class="text-[11px] font-bold text-cyan-400 tracking-wider">CONTROLS &amp; TRAINING</span>
+                        <h2 class="title-font text-2xl sm:text-3xl font-black text-white">操作方法・技リスト</h2>
+                    </div>
+                    <button onclick="closeGuideModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 cursor-pointer">
+                        ✕ 閉じる
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-200 mb-4">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                        <div class="font-black text-cyan-400 mb-1">🕹️ 移動・ジャンプ・回避</div>
+                        <p class="leading-relaxed">
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">A</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">D</kbd>：左右移動・向き変更<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">W</kbd>：ジャンプ / 空中ジャンプ（ポポは最大5回）<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">S</kbd>：すり抜け降下 / 空中急降下<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">L</kbd> + <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">A/D</kbd>：ステップ緊急回避
+                        </p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                        <div class="font-black text-amber-400 mb-1">⚔️ 攻撃（J）＆ 空中派生</div>
+                        <p class="leading-relaxed">
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">J</kbd>：弱攻撃（空中はキャラ別空中攻撃）<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">A/D + J</kbd>：横スマッシュ（高ふっとばし）<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">S + J</kbd>：下攻撃（空中はメテオ急降下！）
+                        </p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                        <div class="font-black text-rose-400 mb-1">🔥 必殺技（K）・下必殺・復帰</div>
+                        <p class="leading-relaxed">
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">K</kbd>：通常必殺技（飛び道具・衝撃波など）<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">S + K</kbd>：キャラ専用の下必殺技<br>
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">W + K</kbd>：復帰技（場外からの生還に必須！）
+                        </p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                        <div class="font-black text-emerald-400 mb-1">🛡️ シールド＆ゲージ100%切り札</div>
+                        <p class="leading-relaxed">
+                            <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">L</kbd>（方向キーなし）：シールド防御<br>
+                            ゲージ100%で <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-white">K</kbd>：キャラ固有の超必殺切り札を発動！
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2.5">
+                    <button onclick="closeGuideModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">
+                        戻って続ける
+                    </button>
+                    <button onclick="startTrainingFromGuide()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-black shadow cursor-pointer">
+                        🎯 今のキャラ＆ステージで試す（練習モード）
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="menu-overlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center menu-aura-bg backdrop-blur-md p-4 text-center overflow-y-auto">
+            <div class="mb-2 px-3.5 py-1 rounded-full bg-gradient-to-r from-cyan-500/20 via-indigo-500/20 to-pink-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold tracking-widest shadow-sm">
+                PLATFORM SMASH • 3 BUTTONS (J / K / L) + ONLINE
+            </div>
+            <h1 class="title-font title-glow text-4xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-indigo-300 to-rose-400 mb-1">
+                SHADOW SMASH
+            </h1>
+            <p class="text-slate-300/90 text-xs sm:text-sm mb-3">
+                ダメージを溜めてふっとばせ！復帰技・緊急回避・オンライン部屋コード対戦対応
+            </p>
+
+            <div class="flex items-center gap-2 mb-3 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+                <button id="mode-cpu" onclick="setPlayMode('CPU')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 text-white transition cursor-pointer">
+                    🤖 1P VS CPU
+                </button>
+                <button id="mode-training" onclick="setPlayMode('TRAINING')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">
+                    🎯 練習（操作を試す）
+                </button>
+                <button id="mode-online" onclick="setPlayMode('ONLINE')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">
+                    🌐 ONLINE（部屋コード）
+                </button>
+                <button onclick="openGuideModal()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700/80 hover:bg-emerald-600 text-white transition cursor-pointer">
+                    📖 操作方法
+                </button>
+            </div>
+
+            <div id="online-panel" class="hidden w-full max-w-lg mb-3 bg-slate-900/95 border border-indigo-500/40 rounded-xl p-3 text-left">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span class="text-xs font-bold text-indigo-300">🌐 無料P2Pオンライン部屋コード対戦</span>
+                    <span id="online-status" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300">未接続</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-create-room" onclick="createOnlineRoom()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer">
+                        部屋を作る
+                    </button>
+                    <input id="room-code-input" type="text" maxlength="8" placeholder="部屋コード入力" class="w-32 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white uppercase tracking-wider focus:outline-none focus:border-cyan-400">
+                    <button id="btn-join-room" onclick="joinOnlineRoom()" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition cursor-pointer">
+                        参加する
+                    </button>
+                    <button onclick="disconnectOnline()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer">
+                        切断
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1.5">
+                    ※ GitHub Pages等に公開したURLで開くと遠隔対戦できます（ホスト側が作った部屋コードを相手に共有してください）。
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-2xl mb-3 text-left">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-bold text-cyan-400">1P ファイター</span>
+                        <button onclick="shuffleChar(1)" title="1Pキャラをシャッフル" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-cyan-300 transition cursor-pointer">
+                            🎲 シャッフル
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-5 gap-1">
+                        <button id="char-p1-ryuji" onclick="selectChar(1, 'RYUJI')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-cyan-600 text-white transition cursor-pointer">🥋 リュウジ</button>
+                        <button id="char-p1-kage" onclick="selectChar(1, 'KAGE')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🥷 カゲ</button>
+                        <button id="char-p1-gou" onclick="selectChar(1, 'GOU')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">👹 ゴウ</button>
+                        <button id="char-p1-luna" onclick="selectChar(1, 'LUNA')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🎀 ルナ</button>
+                        <button id="char-p1-popo" onclick="selectChar(1, 'POPO')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">⭐ ポポ</button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span id="p2-label" class="text-xs font-bold text-rose-400">CPU ファイター</span>
+                        <button onclick="shuffleChar(2)" title="相手キャラをシャッフル" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-rose-300 transition cursor-pointer">
+                            🎲 シャッフル
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-5 gap-1">
+                        <button id="char-p2-ryuji" onclick="selectChar(2, 'RYUJI')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🥋 リュウジ</button>
+                        <button id="char-p2-kage" onclick="selectChar(2, 'KAGE')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-rose-600 text-white transition cursor-pointer">🥷 カゲ</button>
+                        <button id="char-p2-gou" onclick="selectChar(2, 'GOU')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">👹 ゴウ</button>
+                        <button id="char-p2-luna" onclick="selectChar(2, 'LUNA')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🎀 ルナ</button>
+                        <button id="char-p2-popo" onclick="selectChar(2, 'POPO')" class="px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">⭐ ポポ</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3 mb-4 bg-slate-900/80 border border-slate-800 rounded-xl px-3.5 py-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs text-slate-400 font-bold">ステージ:</span>
+                    <button id="stage-battlefield" onclick="selectStage('BATTLEFIELD')" class="px-2.5 py-1 rounded text-xs font-bold bg-indigo-600 text-white transition cursor-pointer">🌙 戦場</button>
+                    <button id="stage-final" onclick="selectStage('FINAL')" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🌋 終点</button>
+                    <button id="stage-sky" onclick="selectStage('SKY')" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🏛️ 天空神殿</button>
+                    <button id="stage-neon" onclick="selectStage('NEON')" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🌃 ネオン都市</button>
+                    <button id="stage-abyss" onclick="selectStage('ABYSS')" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">🌊 深海遺跡</button>
+                    <button onclick="shuffleStage()" title="ステージをシャッフル" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-indigo-300 transition cursor-pointer">🎲</button>
+                </div>
+
+                <div id="cpu-diff-box" class="flex items-center gap-1.5">
+                    <span class="text-xs text-slate-400 font-bold">CPU:</span>
+                    <button id="diff-easy" onclick="setDifficulty('EASY')" class="px-2 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">Lv.3</button>
+                    <button id="diff-normal" onclick="setDifficulty('NORMAL')" class="px-2 py-1 rounded text-xs font-bold bg-indigo-600 text-white transition cursor-pointer">Lv.6</button>
+                    <button id="diff-hard" onclick="setDifficulty('HARD')" class="px-2 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer">Lv.9</button>
+                </div>
+            </div>
+
+            <button id="start-btn" onclick="startGame()" class="title-font px-9 py-3 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xl sm:text-2xl font-black shadow-lg shadow-cyan-500/25 transform hover:scale-105 active:scale-95 transition cursor-pointer mb-3">
+                BATTLE START!
+            </button>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-3xl text-left bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 text-[11px] text-slate-300">
+                <div>
+                    <span class="font-bold text-cyan-400 block mb-0.5">🕹️ 移動・ジャンプ・回避</span>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">A/D</kbd> 移動・横スマッシュ<br>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">W</kbd> ジャンプ/空中ジャンプ（ポポ6段）<br>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">S</kbd> 降下/下入力技 / <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">L</kbd>+方向で回避
+                </div>
+                <div>
+                    <span class="font-bold text-amber-400 block mb-0.5">⚔️ 攻撃（J）・空中変化</span>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">J</kbd> 弱攻撃（空中は専用空技に変化）<br>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">A/D + J</kbd> 横スマッシュ / 空中前強<br>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">S + J</kbd> 下攻撃（空中はメテオ急降下！）
+                </div>
+                <div>
+                    <span class="font-bold text-rose-400 block mb-0.5">🔥 必殺（K）・復帰・防御（L）</span>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">K</kbd> 必殺技 / <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">S + K</kbd> キャラ別下必殺<br>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">W + K</kbd> 復帰技（ゲージ100%で切り札）<br>
+                    <kbd class="px-1 py-0.5 bg-slate-800 rounded text-white">L</kbd> シールド（再展開クールダウンあり）
+                </div>
+            </div>
+        </div>
+
+        <div id="result-overlay" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md p-6 text-center">
+            <div id="result-badge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold mb-2">
+                GAME SET!
+            </div>
+            <h2 id="winner-text" class="title-font text-4xl sm:text-6xl font-black text-cyan-400 mb-2 drop-shadow-lg">
+                PLAYER 1 WINS!
+            </h2>
+            <p id="result-subtext" class="text-slate-300 text-sm sm:text-base mb-6"></p>
+            <div class="flex flex-wrap items-center justify-center gap-4">
+                <button onclick="rematch()" class="title-font px-7 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-lg font-bold shadow-lg transition cursor-pointer">
+                    もう一度戦う
+                </button>
+                <button onclick="openMenu()" class="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-base font-bold border border-slate-700 transition cursor-pointer">
+                    キャラ・ステージ選択
+                </button>
+            </div>
+        </div>
+
+        <div id="touch-controls" class="sm:hidden pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-between items-end px-4">
+            <div class="pointer-events-auto grid grid-cols-3 gap-1.5 w-36 h-36">
+                <div></div>
+                <button id="btn-up" class="touch-btn rounded-xl flex items-center justify-center text-lg font-black text-white">▲</button>
+                <div></div>
+                <button id="btn-left" class="touch-btn rounded-xl flex items-center justify-center text-lg font-black text-white">◀</button>
+                <button id="btn-down" class="touch-btn rounded-xl flex items-center justify-center text-lg font-black text-white">▼</button>
+                <button id="btn-right" class="touch-btn rounded-xl flex items-center justify-center text-lg font-black text-white">▶</button>
+            </div>
+            <div class="pointer-events-auto flex items-center gap-2.5 pb-2">
+                <button id="btn-shield" class="touch-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-[11px] font-black text-emerald-300">
+                    <span>L</span>
+                    <span class="text-[9px] opacity-80">守/避</span>
+                </button>
+                <button id="btn-special" class="touch-btn w-16 h-16 rounded-full flex flex-col items-center justify-center text-xs font-black text-amber-300">
+                    <span>K</span>
+                    <span class="text-[9px] opacity-80">必殺</span>
+                </button>
+                <button id="btn-attack" class="touch-btn w-16 h-16 rounded-full flex flex-col items-center justify-center text-xs font-black text-rose-300">
+                    <span>J</span>
+                    <span class="text-[9px] opacity-80">攻撃</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GAME_WIDTH = 1024;
+        const GAME_HEIGHT = 576;
+        const GRAVITY = 0.62;
+        const MAX_FALL_SPEED = 16.5;
+        const INITIAL_STOCKS = 3;
+        const MATCH_TIME = 180;
+
+        const CHAR_KEYS = ['RYUJI', 'KAGE', 'GOU', 'LUNA', 'POPO'];
+        const STAGE_KEYS = ['BATTLEFIELD', 'FINAL', 'SKY', 'NEON', 'ABYSS'];
+
+        const FIGHTER_ROSTER = {
+            RYUJI: {
+                name: 'RYUJI', jpName: 'リュウジ',
+                walkSpeed: 6.8, airSpeed: 5.7, jumpPower: 15.2, doubleJumpPower: 14.2, maxAirJumps: 1,
+                weight: 1.0, powerMult: 1.0,
+                bodyColor1: '#2563eb', bodyColor2: '#dc2626',
+                recoveryName: '昇龍復帰！'
+            },
+            KAGE: {
+                name: 'KAGE', jpName: 'カゲ',
+                walkSpeed: 8.6, airSpeed: 7.3, jumpPower: 16.5, doubleJumpPower: 15.5, maxAirJumps: 1,
+                weight: 1.12, powerMult: 0.92,
+                bodyColor1: '#8b5cf6', bodyColor2: '#ec4899',
+                recoveryName: '影翔ワープ！'
+            },
+            GOU: {
+                name: 'GOU', jpName: 'ゴウ',
+                walkSpeed: 5.4, airSpeed: 4.5, jumpPower: 14.2, doubleJumpPower: 13.4, maxAirJumps: 1,
+                weight: 0.78, powerMult: 1.28,
+                bodyColor1: '#d97706', bodyColor2: '#991b1b',
+                recoveryName: '雷神ブースト！'
+            },
+            LUNA: {
+                name: 'LUNA', jpName: 'ルナ',
+                walkSpeed: 7.4, airSpeed: 6.4, jumpPower: 15.8, doubleJumpPower: 14.8, maxAirJumps: 1,
+                weight: 1.04, powerMult: 0.98,
+                bodyColor1: '#f472b6', bodyColor2: '#facc15',
+                recoveryName: 'エンジェルウイング！'
+            },
+            POPO: {
+                name: 'POPO', jpName: 'ポポ',
+                walkSpeed: 6.3, airSpeed: 6.6, jumpPower: 14.6, doubleJumpPower: 12.6, maxAirJumps: 5,
+                weight: 1.06, powerMult: 0.95,
+                bodyColor1: '#f472b6', bodyColor2: '#fb7185',
+                recoveryName: 'ファイナルカッター！'
+            }
+        };
+
+        const STAGE_LIST = {
+            BATTLEFIELD: {
+                name: '戦場', theme: 'MOON',
+                main: { x: 212, y: 410, w: 600, h: 42 },
+                platforms: [
+                    { x: 250, y: 305, w: 150, h: 10 },
+                    { x: 624, y: 305, w: 150, h: 10 },
+                    { x: 437, y: 215, w: 150, h: 10 }
+                ]
+            },
+            FINAL: {
+                name: '終点', theme: 'VOLCANO',
+                main: { x: 182, y: 415, w: 660, h: 44 },
+                platforms: []
+            },
+            SKY: {
+                name: '天空神殿', theme: 'SKY',
+                main: { x: 242, y: 420, w: 540, h: 40 },
+                platforms: [
+                    { x: 140, y: 280, w: 160, h: 10 },
+                    { x: 724, y: 280, w: 160, h: 10 },
+                    { x: 422, y: 185, w: 180, h: 10 }
+                ]
+            },
+            NEON: {
+                name: 'ネオン都市', theme: 'NEON',
+                main: { x: 192, y: 416, w: 640, h: 42 },
+                platforms: [
+                    { x: 220, y: 300, w: 155, h: 10 },
+                    { x: 649, y: 300, w: 155, h: 10 },
+                    { x: 432, y: 200, w: 160, h: 10 }
+                ]
+            },
+            ABYSS: {
+                name: '深海遺跡', theme: 'ABYSS',
+                main: { x: 212, y: 415, w: 600, h: 42 },
+                platforms: [
+                    { x: 260, y: 302, w: 145, h: 10 },
+                    { x: 619, y: 302, w: 145, h: 10 },
+                    { x: 437, y: 205, w: 150, h: 10 }
+                ]
+            }
+        };
+
+        let STAGE = {
+            theme: 'MOON',
+            main: { ...STAGE_LIST.BATTLEFIELD.main },
+            platforms: STAGE_LIST.BATTLEFIELD.platforms.map(p => ({ ...p })),
+            blast: { left: -320, right: GAME_WIDTH + 320, top: -640, bottom: GAME_HEIGHT + 150 }
+        };
+
+        let playMode = 'CPU';
+        let trainingDummyActive = false;
+        let selectedChars = { 1: 'RYUJI', 2: 'KAGE' };
+        let selectedStageKey = 'BATTLEFIELD';
+        let gameState = 'MENU';
+        let cpuDifficulty = 'NORMAL';
+        let timer = MATCH_TIME;
+        let frameCount = 0;
+        let hitstopFrames = 0;
+        let screenShake = 0;
+        let introTimer = 0;
+        let koBannerTimer = 0;
+        let koBannerText = '';
+
+        const cameraState = {
+            x: GAME_WIDTH * 0.5,
+            y: GAME_HEIGHT * 0.5,
+            zoom: 1.0
+        };
+
+        let peer = null;
+        let conn = null;
+        let isOnlineHost = false;
+        let onlineConnected = false;
+        let remoteInputState = {
+            left: false, right: false, up: false, down: false,
+            attackPressed: false, specialPressed: false, shield: false
+        };
+        let lastSentSnapshotFrame = 0;
+
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'light_swing') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(95, now + 0.06);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                    osc.start(now); osc.stop(now + 0.06);
+                } else if (type === 'heavy_swing') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(175, now);
+                    osc.frequency.exponentialRampToValueAtTime(65, now + 0.13);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                    osc.start(now); osc.stop(now + 0.13);
+                } else if (type === 'hit_light') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.start(now); osc.stop(now + 0.08);
+                } else if (type === 'hit_heavy') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now); osc.stop(now + 0.22);
+                } else if (type === 'block') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(680, now);
+                    osc.frequency.exponentialRampToValueAtTime(480, now + 0.07);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.start(now); osc.stop(now + 0.07);
+                } else if (type === 'dodge') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(840, now + 0.09);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.start(now); osc.stop(now + 0.09);
+                } else if (type === 'jump') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(280, now);
+                    osc.frequency.exponentialRampToValueAtTime(560, now + 0.1);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'hadou') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(180, now + 0.18);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.start(now); osc.stop(now + 0.18);
+                } else if (type === 'super') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(120, now);
+                    osc.frequency.linearRampToValueAtTime(760, now + 0.25);
+                    osc.frequency.exponentialRampToValueAtTime(90, now + 0.55);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+                    osc.start(now); osc.stop(now + 0.55);
+                } else if (type === 'ko') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(36, now + 0.65);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+                    osc.start(now); osc.stop(now + 0.65);
+                }
+            } catch (e) {}
+        }
+
+        let particles = [];
+        let floatingTexts = [];
+        let projectiles = [];
+
+        function spawnHitSparks(x, y, color, count = 12, speedScale = 1) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (2 + Math.random() * 8) * speedScale;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 1.5,
+                    size: 3 + Math.random() * 5,
+                    color,
+                    alpha: 1,
+                    life: 16 + Math.floor(Math.random() * 14),
+                    gravity: 0.25
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color = '#ffffff') {
+            floatingTexts.push({ x, y, text, color, life: 45, maxLife: 45, vy: -1.3 });
+        }
+
+        class Projectile {
+            constructor(owner, x, y, dir, isSuper = false, style = 'HADOU') {
+                this.owner = owner;
+                this.x = x;
+                this.y = y;
+                this.baseY = y;
+                this.dir = dir;
+                this.isSuper = isSuper;
+                this.style = style;
+                this.age = 0;
+                this.speed = isSuper ? 18 : (style === 'SHURIKEN' ? 15.5 : (style === 'HEAVY_WAVE' ? 9.5 : (style === 'STAR_ORB' ? 10.5 : (style === 'STAR_CUTTER' ? 12.5 : 11.5))));
+                this.radius = isSuper ? 44 : (style === 'SHURIKEN' ? 14 : (style === 'HEAVY_WAVE' ? 28 : (style === 'STAR_ORB' ? 18 : (style === 'STAR_CUTTER' ? 20 : 20))));
+                this.damage = isSuper ? 26 : (style === 'SHURIKEN' ? 6 : (style === 'HEAVY_WAVE' ? 14 : (style === 'STAR_ORB' ? 10 : (style === 'STAR_CUTTER' ? 9 : 9))));
+                this.baseKb = isSuper ? 14 : (style === 'SHURIKEN' ? 2.5 : (style === 'HEAVY_WAVE' ? 7.0 : (style === 'STAR_ORB' ? 4.8 : (style === 'STAR_CUTTER' ? 4.6 : 4.5))));
+                this.kbGrowth = isSuper ? 0.24 : (style === 'SHURIKEN' ? 0.04 : (style === 'HEAVY_WAVE' ? 0.13 : (style === 'STAR_ORB' ? 0.09 : (style === 'STAR_CUTTER' ? 0.09 : 0.08))));
+                this.angle = isSuper ? -0.45 : -0.35;
+                this.active = true;
+                this.spin = 0;
+                this.color = style === 'HEAVY_WAVE' ? '#f59e0b' : (style === 'STAR_ORB' ? '#f472b6' : (style === 'STAR_CUTTER' ? '#fde047' : (owner.id === 1 ? '#38bdf8' : '#fb7185')));
+                this.coreColor = '#ffffff';
+            }
+
+            update() {
+                this.age++;
+                this.x += this.dir * this.speed;
+                if (this.style === 'STAR_ORB') {
+                    this.y = this.baseY + Math.sin(this.age * 0.22) * 18;
+                }
+                this.spin += this.dir * 0.35;
+                if (this.age % 2 === 0) {
+                    particles.push({
+                        x: this.x - this.dir * this.radius * 0.5,
+                        y: this.y + (Math.random() - 0.5) * this.radius,
+                        vx: -this.dir * 2 + (Math.random() - 0.5),
+                        vy: (Math.random() - 0.5) * 2,
+                        size: this.isSuper ? 7 : 4,
+                        color: this.color,
+                        alpha: 0.8,
+                        life: 10,
+                        gravity: 0
+                    });
+                }
+                if (this.x < -120 || this.x > GAME_WIDTH + 120) {
+                    this.active = false;
+                }
+            }
+
+            drawStarShape(ctx, cx, cy, spikes, outerR, innerR) {
+                let rot = Math.PI / 2 * 3;
+                const step = Math.PI / spikes;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - outerR);
+                for (let i = 0; i < spikes; i++) {
+                    ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+                    rot += step;
+                    ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+                    rot += step;
+                }
+                ctx.closePath();
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                ctx.save();
+                const trailGrad = ctx.createLinearGradient(-this.dir * this.radius * 3.2, 0, 0, 0);
+                trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
+                trailGrad.addColorStop(1, this.color);
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = trailGrad;
+                ctx.beginPath();
+                ctx.ellipse(-this.dir * this.radius * 1.4, 0, this.radius * 1.8, this.radius * 0.65, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                ctx.rotate(this.spin);
+
+                if (this.style === 'SHURIKEN') {
+                    ctx.shadowBlur = 18;
+                    ctx.shadowColor = '#c084fc';
+                    ctx.fillStyle = '#e879f9';
+                    ctx.strokeStyle = '#f5d0fe';
+                    ctx.lineWidth = 1.5;
+                    for (let i = 0; i < 4; i++) {
+                        ctx.rotate(Math.PI / 2);
+                        ctx.beginPath();
+                        ctx.moveTo(0, -this.radius);
+                        ctx.lineTo(6, -5);
+                        ctx.lineTo(0, 0);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.style === 'STAR_ORB' || this.style === 'STAR_CUTTER') {
+                    ctx.shadowBlur = 22;
+                    ctx.shadowColor = this.style === 'STAR_ORB' ? '#f472b6' : '#fde047';
+                    ctx.fillStyle = this.color;
+                    this.drawStarShape(ctx, 0, 0, 5, this.radius * 1.15, this.radius * 0.52);
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    this.drawStarShape(ctx, 0, 0, 5, this.radius * 0.52, this.radius * 0.24);
+                    ctx.fill();
+                } else {
+                    const orbGrad = ctx.createRadialGradient(0, 0, this.radius * 0.1, 0, 0, this.radius);
+                    orbGrad.addColorStop(0, '#ffffff');
+                    orbGrad.addColorStop(0.5, this.color);
+                    orbGrad.addColorStop(1, 'rgba(255,255,255,0)');
+                    ctx.shadowBlur = this.isSuper ? 32 : 20;
+                    ctx.shadowColor = this.color;
+                    ctx.fillStyle = orbGrad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius * 1.15, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = this.isSuper ? 3.5 : 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius * 0.72, -0.7, 0.7);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        class SmashFighter {
+            constructor(id, x, charType, accentColor, controls) {
+                this.id = id;
+                this.charType = charType;
+                this.spec = FIGHTER_ROSTER[charType] || FIGHTER_ROSTER.RYUJI;
+                this.accentColor = accentColor;
+                this.color = this.id === 1 ? this.spec.bodyColor1 : (charType === 'KAGE' ? '#e11d48' : (charType === 'GOU' ? '#b45309' : (charType === 'LUNA' ? '#ec4899' : '#fb7185')));
+                this.controls = controls;
+                this.spawnX = x;
+                this.spawnY = STAGE.main.y - 40;
+                this.resetAll(charType);
+            }
+
+            setCharacter(charType) {
+                this.charType = charType;
+                this.spec = FIGHTER_ROSTER[charType] || FIGHTER_ROSTER.RYUJI;
+                this.color = this.id === 1 ? this.spec.bodyColor1 : (charType === 'KAGE' ? '#e11d48' : (charType === 'GOU' ? '#b45309' : (charType === 'LUNA' ? '#ec4899' : '#fb7185')));
+            }
+
+            resetAll(charType = this.charType) {
+                this.setCharacter(charType);
+                this.stocks = INITIAL_STOCKS;
+                this.respawn(true);
+            }
+
+            respawn(isInitial = false) {
+                this.x = this.spawnX;
+                this.y = isInitial ? STAGE.main.y : STAGE.main.y - 90;
+                this.vx = 0;
+                this.vy = 0;
+                this.facing = this.id === 1 ? 1 : -1;
+                this.width = this.charType === 'GOU' ? 52 : (this.charType === 'POPO' ? 42 : 44);
+                this.height = this.charType === 'GOU' ? 88 : (this.charType === 'POPO' ? 62 : 78);
+
+                this.damagePercent = 0;
+                this.superMeter = 0;
+                this.isGrounded = true;
+                this.airJumpsUsed = 0;
+                this.canUpB = true;
+                this.dropThroughTimer = 0;
+                this.specialCooldown = 0;
+                this.shieldCooldown = 0;
+
+                this.state = 'IDLE';
+                this.stateTimer = 0;
+                this.currentAttack = null;
+                this.hasHitThisAttack = false;
+                this.shieldHp = 100;
+                this.invincibleTimer = isInitial ? 15 : 95;
+                this.animFrame = 0;
+            }
+
+            update(opponent, input) {
+                this.animFrame++;
+                if (this.invincibleTimer > 0) this.invincibleTimer--;
+                if (this.dropThroughTimer > 0) this.dropThroughTimer--;
+                if (this.specialCooldown > 0) this.specialCooldown--;
+                if (this.shieldCooldown > 0) this.shieldCooldown--;
+
+                if (this.state !== 'SHIELD' && this.shieldHp < 100) {
+                    this.shieldHp = Math.min(100, this.shieldHp + 0.24);
+                }
+
+                if (this.state === 'HITSTUN' || this.state === 'LAUNCHED') {
+                    this.stateTimer--;
+                    if (this.stateTimer <= 0 && (Math.abs(this.vx) < 7.5 || this.isGrounded)) {
+                        this.state = this.isGrounded ? 'IDLE' : 'JUMP';
+                    }
+                } else if (this.state === 'DODGE') {
+                    this.stateTimer--;
+                    if (this.stateTimer <= 0) {
+                        this.state = this.isGrounded ? 'IDLE' : 'JUMP';
+                        this.shieldCooldown = 28;
+                    }
+                } else if (this.state === 'ATTACK') {
+                    this.stateTimer--;
+                    if (this.stateTimer <= 0) {
+                        this.currentAttack = null;
+                        this.state = this.isGrounded ? 'IDLE' : 'JUMP';
+                    }
+                } else if (gameState === 'FIGHT') {
+                    if (input.shield && this.isGrounded && this.shieldHp > 15 && this.shieldCooldown === 0) {
+                        if (input.left || input.right || input.down) {
+                            this.performDodge(input.left, input.right, input.down);
+                        } else {
+                            this.state = 'SHIELD';
+                            this.vx *= 0.7;
+                            this.shieldHp -= 0.75;
+                            if (this.shieldHp <= 0) {
+                                this.shieldHp = 0;
+                                this.state = 'HITSTUN';
+                                this.stateTimer = 55;
+                                this.shieldCooldown = 65;
+                                addFloatingText(this.x, this.y - 90, 'SHIELD BREAK!', '#f43f5e');
+                                spawnHitSparks(this.x, this.y - 45, '#f43f5e', 18, 1.2);
+                                playSound('hit_heavy');
+                            }
+                        }
+                    } else {
+                        if (this.state === 'SHIELD') {
+                            this.state = 'IDLE';
+                            this.shieldCooldown = 36;
+                        }
+
+                        if (input.left && !input.right) {
+                            this.facing = -1;
+                            const spd = this.isGrounded ? this.spec.walkSpeed : this.spec.airSpeed;
+                            if (this.isGrounded) {
+                                this.vx = -spd;
+                                this.state = 'WALK';
+                            } else {
+                                this.vx = Math.max(this.vx - 0.85, -spd);
+                            }
+                        } else if (input.right && !input.left) {
+                            this.facing = 1;
+                            const spd = this.isGrounded ? this.spec.walkSpeed : this.spec.airSpeed;
+                            if (this.isGrounded) {
+                                this.vx = spd;
+                                this.state = 'WALK';
+                            } else {
+                                this.vx = Math.min(this.vx + 0.85, spd);
+                            }
+                        } else if (this.isGrounded) {
+                            this.vx *= 0.72;
+                            if (Math.abs(this.vx) < 0.3) this.vx = 0;
+                            this.state = 'IDLE';
+                        }
+
+                        if (input.down && this.isGrounded) {
+                            this.dropThroughTimer = 12;
+                        } else if (input.down && !this.isGrounded && this.state !== 'ATTACK') {
+                            this.vy = Math.max(this.vy, 11.5);
+                        }
+
+                        if (input.upPressed) {
+                            if (this.isGrounded) {
+                                this.vy = -this.spec.jumpPower;
+                                this.isGrounded = false;
+                                this.state = 'JUMP';
+                                playSound('jump');
+                                spawnHitSparks(this.x, this.y, '#94a3b8', 6, 0.6);
+                            } else if (this.airJumpsUsed < this.spec.maxAirJumps) {
+                                this.airJumpsUsed++;
+                                this.vy = -this.spec.doubleJumpPower;
+                                this.state = 'JUMP';
+                                playSound('jump');
+                                const label = this.charType === 'POPO' ? `空中飛行 ${this.airJumpsUsed}/${this.spec.maxAirJumps}` : '2段ジャンプ';
+                                spawnHitSparks(this.x, this.y, this.charType === 'POPO' ? '#f472b6' : '#38bdf8', 9, 0.8);
+                                if (this.charType === 'POPO') addFloatingText(this.x, this.y - 75, label, '#f9a8d4');
+                            }
+                        }
+
+                        if (input.specialPressed) {
+                            if (this.superMeter >= 100) {
+                                this.performSuper();
+                            } else if (input.up && this.canUpB) {
+                                this.performUpSpecial(input.left, input.right);
+                            } else if (input.down && this.specialCooldown === 0) {
+                                this.performDownSpecial();
+                            } else if (this.specialCooldown === 0) {
+                                this.performNeutralSpecial();
+                            } else {
+                                this.performAttack('LIGHT');
+                            }
+                        } else if (input.attackPressed) {
+                            if (input.down) {
+                                this.performAttack('DOWN_ATTACK');
+                            } else if (input.left || input.right) {
+                                if (input.left) this.facing = -1;
+                                if (input.right) this.facing = 1;
+                                this.performAttack('SMASH');
+                            } else {
+                                this.performAttack('LIGHT');
+                            }
+                        }
+                    }
+                }
+
+                if (this.state === 'ATTACK' && this.currentAttack?.name === 'UP_SPECIAL') {
+                    if (this.charType === 'KAGE') {
+                        this.vy += GRAVITY * 0.38;
+                        this.vx *= 0.95;
+                    } else if (this.charType === 'GOU') {
+                        this.vy += GRAVITY * 0.44;
+                        this.vx *= 0.94;
+                    } else if (this.charType === 'LUNA') {
+                        this.vy += GRAVITY * 0.42;
+                        this.vx *= 0.94;
+                    } else if (this.charType === 'POPO') {
+                        if (this.stateTimer < 14) {
+                            this.vy = 18.5;
+                            this.vx *= 0.6;
+                        } else {
+                            this.vy += GRAVITY * 0.45;
+                        }
+                    } else {
+                        this.vy += GRAVITY * 0.52;
+                        this.vx *= 0.93;
+                    }
+                } else if (this.state === 'ATTACK' && this.currentAttack?.name === 'DOWN_SPECIAL' && this.charType === 'POPO' && !this.isGrounded) {
+                    this.vy = Math.max(this.vy + 1.8, 15.5);
+                } else {
+                    const fallMult = (this.charType === 'POPO' && !this.isGrounded && this.vy > 0) ? 0.68 : 1.0;
+                    this.vy = Math.min(MAX_FALL_SPEED * fallMult, this.vy + GRAVITY * fallMult);
+                    if (this.state === 'ATTACK' || this.state === 'HITSTUN' || this.state === 'LAUNCHED' || this.state === 'DODGE') {
+                        this.vx *= (this.isGrounded ? 0.82 : 0.97);
+                    }
+                }
+
+                const prevY = this.y;
+                this.x += this.vx;
+                this.y += this.vy;
+
+                let landed = false;
+                if (this.vy >= 0) {
+                    const m = STAGE.main;
+                    if (prevY <= m.y + 8 && this.y >= m.y && this.x >= m.x - 10 && this.x <= m.x + m.w + 10) {
+                        this.y = m.y;
+                        this.vy = 0;
+                        landed = true;
+                    }
+                    if (!landed && this.dropThroughTimer === 0) {
+                        for (const p of STAGE.platforms) {
+                            if (prevY <= p.y + 6 && this.y >= p.y && this.x >= p.x - 8 && this.x <= p.x + p.w + 8) {
+                                this.y = p.y;
+                                this.vy = 0;
+                                landed = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (landed) {
+                    if (!this.isGrounded && this.vy === 0) {
+                        spawnHitSparks(this.x, this.y, '#64748b', 5, 0.5);
+                    }
+                    this.isGrounded = true;
+                    this.airJumpsUsed = 0;
+                    this.canUpB = true;
+                    if (this.state === 'JUMP' || this.state === 'LAUNCHED') {
+                        this.state = 'IDLE';
+                    }
+                } else {
+                    this.isGrounded = false;
+                    if (this.state === 'IDLE' || this.state === 'WALK') {
+                        this.state = 'JUMP';
+                    }
+                }
+
+                if (this.state === 'LAUNCHED' || (this.state === 'HITSTUN' && Math.hypot(this.vx, this.vy) > 9)) {
+                    if (frameCount % 2 === 0) {
+                        particles.push({
+                            x: this.x,
+                            y: this.y - this.height * 0.5,
+                            vx: -this.vx * 0.15,
+                            vy: -this.vy * 0.15,
+                            size: 10,
+                            color: this.damagePercent >= 100 ? '#fb7185' : '#f8fafc',
+                            alpha: 0.55,
+                            life: 14,
+                            gravity: -0.05
+                        });
+                    }
+                }
+
+                if (
+                    this.x < STAGE.blast.left ||
+                    this.x > STAGE.blast.right ||
+                    this.y < STAGE.blast.top ||
+                    this.y > STAGE.blast.bottom
+                ) {
+                    this.handleBlastKO(opponent);
+                }
+            }
+
+            performDodge(left, right, down) {
+                this.state = 'DODGE';
+                this.stateTimer = 18;
+                this.invincibleTimer = 15;
+                this.shieldHp = Math.max(0, this.shieldHp - 18);
+                playSound('dodge');
+                if (left) {
+                    this.facing = -1;
+                    this.vx = -12.5;
+                    spawnHitSparks(this.x, this.y - 40, '#38bdf8', 10, 0.9);
+                    addFloatingText(this.x, this.y - 82, 'ステップ回避！', '#38bdf8');
+                } else if (right) {
+                    this.facing = 1;
+                    this.vx = 12.5;
+                    spawnHitSparks(this.x, this.y - 40, '#38bdf8', 10, 0.9);
+                    addFloatingText(this.x, this.y - 82, 'ステップ回避！', '#38bdf8');
+                } else {
+                    this.vx = 0;
+                    spawnHitSparks(this.x, this.y - 40, '#a5f3fc', 10, 0.7);
+                    addFloatingText(this.x, this.y - 82, 'その場回避！', '#a5f3fc');
+                }
+            }
+
+            performAttack(type) {
+                this.state = 'ATTACK';
+                this.hasHitThisAttack = false;
+                this.invincibleTimer = 0;
+                const pm = this.spec.powerMult || 1.0;
+                const inAir = !this.isGrounded;
+
+                if (type === 'LIGHT') {
+                    playSound('light_swing');
+                    if (inAir) {
+                        if (this.charType === 'KAGE') {
+                            this.vx = this.facing * 5.2;
+                            this.currentAttack = { name: 'AIR_LIGHT_KAGE', damage: 7, baseKb: 4.0, kbGrowth: 0.06, angle: -0.35, startup: 2, active: 7, totalFrames: 14, rangeX: 92, rangeY: 56, offsetY: -56 };
+                        } else if (this.charType === 'GOU') {
+                            this.currentAttack = { name: 'AIR_LIGHT_GOU', damage: 13, baseKb: 6.2, kbGrowth: 0.10, angle: -0.45, startup: 5, active: 8, totalFrames: 20, rangeX: 98, rangeY: 64, offsetY: -58 };
+                        } else if (this.charType === 'LUNA') {
+                            this.currentAttack = { name: 'AIR_LIGHT_LUNA', damage: 8, baseKb: 4.5, kbGrowth: 0.07, angle: -0.5, startup: 3, active: 8, totalFrames: 16, rangeX: 96, rangeY: 66, offsetY: -58 };
+                        } else if (this.charType === 'POPO') {
+                            this.currentAttack = { name: 'AIR_LIGHT_POPO', damage: 6, baseKb: 3.6, kbGrowth: 0.06, angle: -0.4, startup: 2, active: 9, totalFrames: 14, rangeX: 84, rangeY: 58, offsetY: -48 };
+                        } else {
+                            this.currentAttack = { name: 'AIR_LIGHT_RYUJI', damage: Math.round(8 * pm), baseKb: 4.4 * pm, kbGrowth: 0.07 * pm, angle: -0.38, startup: 3, active: 7, totalFrames: 16, rangeX: 86, rangeY: 56, offsetY: -56 };
+                        }
+                    } else {
+                        if (this.isGrounded) this.vx = this.facing * (this.charType === 'KAGE' ? 4.2 : 2.2);
+                        if (this.charType === 'KAGE') {
+                            this.currentAttack = { name: 'KAGE_SLASH', damage: 6, baseKb: 2.8, kbGrowth: 0.04, angle: -0.25, startup: 2, active: 5, totalFrames: 11, rangeX: 84, rangeY: 46, offsetY: -55 };
+                        } else if (this.charType === 'GOU') {
+                            this.currentAttack = { name: 'GOU_BLOW', damage: 11, baseKb: 5.2, kbGrowth: 0.08, angle: -0.35, startup: 5, active: 6, totalFrames: 18, rangeX: 90, rangeY: 56, offsetY: -58 };
+                        } else if (this.charType === 'LUNA') {
+                            this.currentAttack = { name: 'LUNA_WAND', damage: 7, baseKb: 3.4, kbGrowth: 0.05, angle: -0.32, startup: 3, active: 5, totalFrames: 13, rangeX: 82, rangeY: 50, offsetY: -54 };
+                        } else if (this.charType === 'POPO') {
+                            this.currentAttack = { name: 'POPO_RAPID', damage: 5, baseKb: 2.6, kbGrowth: 0.04, angle: -0.28, startup: 2, active: 5, totalFrames: 10, rangeX: 68, rangeY: 42, offsetY: -44 };
+                        } else {
+                            this.currentAttack = { name: 'RYUJI_KICK', damage: Math.round(7 * pm), baseKb: 3.5 * pm, kbGrowth: 0.05 * pm, angle: -0.3, startup: 3, active: 5, totalFrames: 14, rangeX: 76, rangeY: 48, offsetY: -55 };
+                        }
+                    }
+                } else if (type === 'DOWN_ATTACK') {
+                    playSound('heavy_swing');
+                    if (inAir) {
+                        this.vy = Math.max(this.vy, 13.5);
+                        this.vx = this.facing * 4.5;
+                        this.currentAttack = { name: 'AIR_DOWN_METEOR', damage: Math.round(14 * pm), baseKb: 8.2 * pm, kbGrowth: 0.16 * pm, angle: 0.95, startup: 4, active: 14, totalFrames: 24, rangeX: 72, rangeY: 56, offsetY: -20 };
+                    } else {
+                        if (this.isGrounded) this.vx = this.facing * 4.0;
+                        if (this.charType === 'KAGE') {
+                            this.currentAttack = { name: 'DOWN_ATK_KAGE', damage: 9, baseKb: 5.5, kbGrowth: 0.10, angle: -0.65, startup: 4, active: 6, totalFrames: 16, rangeX: 108, rangeY: 36, offsetY: -26 };
+                        } else if (this.charType === 'GOU') {
+                            this.currentAttack = { name: 'DOWN_ATK_GOU', damage: 16, baseKb: 8.0, kbGrowth: 0.16, angle: -0.75, startup: 7, active: 7, totalFrames: 24, rangeX: 112, rangeY: 42, offsetY: -28 };
+                        } else if (this.charType === 'LUNA') {
+                            this.currentAttack = { name: 'DOWN_ATK_LUNA', damage: 10, baseKb: 6.2, kbGrowth: 0.12, angle: -0.82, startup: 5, active: 6, totalFrames: 18, rangeX: 96, rangeY: 38, offsetY: -26 };
+                        } else if (this.charType === 'POPO') {
+                            this.currentAttack = { name: 'DOWN_ATK_POPO', damage: 11, baseKb: 6.5, kbGrowth: 0.13, angle: -0.78, startup: 5, active: 6, totalFrames: 18, rangeX: 92, rangeY: 36, offsetY: -24 };
+                        } else {
+                            this.currentAttack = { name: 'DOWN_ATK_RYUJI', damage: Math.round(11 * pm), baseKb: 6.4 * pm, kbGrowth: 0.12 * pm, angle: -0.72, startup: 5, active: 6, totalFrames: 18, rangeX: 98, rangeY: 36, offsetY: -25 };
+                        }
+                    }
+                } else if (type === 'SMASH') {
+                    playSound('heavy_swing');
+                    if (inAir) {
+                        this.vx = this.facing * (this.charType === 'KAGE' ? 8.5 : 6.0);
+                        this.currentAttack = { name: 'AIR_SMASH_' + this.charType, damage: Math.round(16 * pm), baseKb: 8.6 * pm, kbGrowth: 0.19 * pm, angle: -0.52, startup: 6, active: 7, totalFrames: 24, rangeX: 105, rangeY: 62, offsetY: -55 };
+                    } else if (this.charType === 'KAGE') {
+                        if (this.isGrounded) this.vx = this.facing * 9.5;
+                        this.currentAttack = { name: 'KAGE_IAI', damage: 15, baseKb: 7.5, kbGrowth: 0.16, angle: -0.45, startup: 6, active: 6, totalFrames: 22, rangeX: 118, rangeY: 56, offsetY: -54 };
+                    } else if (this.charType === 'GOU') {
+                        if (this.isGrounded) this.vx = this.facing * 3.5;
+                        this.currentAttack = { name: 'GOU_HAMMER', damage: 24, baseKb: 10.5, kbGrowth: 0.24, angle: -0.65, startup: 11, active: 7, totalFrames: 31, rangeX: 115, rangeY: 74, offsetY: -62 };
+                    } else if (this.charType === 'LUNA') {
+                        if (this.isGrounded) this.vx = this.facing * 4.5;
+                        this.currentAttack = { name: 'LUNA_BURST', damage: 17, baseKb: 8.2, kbGrowth: 0.18, angle: -0.62, startup: 7, active: 7, totalFrames: 25, rangeX: 106, rangeY: 72, offsetY: -60 };
+                    } else if (this.charType === 'POPO') {
+                        if (this.isGrounded) this.vx = this.facing * 4.8;
+                        this.currentAttack = { name: 'POPO_HAMMER', damage: 19, baseKb: 9.0, kbGrowth: 0.20, angle: -0.58, startup: 8, active: 6, totalFrames: 26, rangeX: 96, rangeY: 64, offsetY: -54 };
+                    } else {
+                        if (this.isGrounded) this.vx = this.facing * 5.8;
+                        this.currentAttack = { name: 'RYUJI_DRAGON', damage: 18, baseKb: 8.5, kbGrowth: 0.19, angle: -0.58, startup: 8, active: 6, totalFrames: 26, rangeX: 98, rangeY: 65, offsetY: -52 };
+                    }
+                }
+                this.stateTimer = this.currentAttack.totalFrames;
+            }
+
+            performDownSpecial() {
+                this.specialCooldown = 44;
+                this.state = 'ATTACK';
+                this.hasHitThisAttack = false;
+                this.invincibleTimer = 8;
+
+                if (this.charType === 'RYUJI') {
+                    playSound('heavy_swing');
+                    this.vx = this.facing * 12.5;
+                    if (!this.isGrounded) this.vy = -4.5;
+                    addFloatingText(this.x, this.y - 85, '竜巻旋風脚！', '#38bdf8');
+                    spawnHitSparks(this.x, this.y - 45, '#38bdf8', 14, 0.9);
+                    this.currentAttack = { name: 'DOWN_SPECIAL', damage: 13, baseKb: 7.2, kbGrowth: 0.15, angle: -0.48, startup: 2, active: 12, totalFrames: 22, rangeX: 96, rangeY: 56, offsetY: -56 };
+                } else if (this.charType === 'KAGE') {
+                    playSound('hadou');
+                    this.vx = -this.facing * 11.0;
+                    if (this.isGrounded) this.vy = -8.5;
+                    addFloatingText(this.x, this.y - 85, '影分身ステップ！', '#c084fc');
+                    spawnHitSparks(this.x, this.y - 45, '#c084fc', 14, 0.9);
+                    projectiles.push(new Projectile(this, this.x + this.facing * 32, this.y - 48, this.facing, false, 'SHURIKEN'));
+                    this.currentAttack = { name: 'DOWN_SPECIAL', damage: 0, baseKb: 0, kbGrowth: 0, angle: 0, startup: 1, active: 1, totalFrames: 18, rangeX: 0, rangeY: 0, offsetY: 0 };
+                } else if (this.charType === 'GOU') {
+                    playSound('hit_heavy');
+                    screenShake = 12;
+                    this.vx = 0;
+                    addFloatingText(this.x, this.y - 90, '大地粉砕！', '#f59e0b');
+                    spawnHitSparks(this.x, this.y - 10, '#f59e0b', 22, 1.2);
+                    this.currentAttack = { name: 'DOWN_SPECIAL', damage: 18, baseKb: 9.2, kbGrowth: 0.21, angle: -0.88, startup: 5, active: 9, totalFrames: 26, rangeX: 155, rangeY: 46, offsetY: -36 };
+                } else if (this.charType === 'LUNA') {
+                    playSound('super');
+                    this.vx *= 0.3;
+                    this.invincibleTimer = 18;
+                    addFloatingText(this.x, this.y - 85, 'スターバリア！', '#f472b6');
+                    spawnHitSparks(this.x, this.y - 45, '#f472b6', 18, 1.0);
+                    this.currentAttack = { name: 'DOWN_SPECIAL', damage: 12, baseKb: 7.8, kbGrowth: 0.16, angle: -0.55, startup: 3, active: 10, totalFrames: 22, rangeX: 112, rangeY: 78, offsetY: -68 };
+                } else if (this.charType === 'POPO') {
+                    playSound('heavy_swing');
+                    this.vx = this.facing * 5.0;
+                    this.vy = !this.isGrounded ? 16.5 : -8.0;
+                    addFloatingText(this.x, this.y - 80, 'ほおばりダイブ！', '#fde047');
+                    spawnHitSparks(this.x, this.y - 25, '#fde047', 14, 0.9);
+                    this.currentAttack = { name: 'DOWN_SPECIAL', damage: 16, baseKb: 8.6, kbGrowth: 0.18, angle: -0.65, startup: 2, active: 14, totalFrames: 24, rangeX: 92, rangeY: 54, offsetY: -38 };
+                }
+                this.stateTimer = this.currentAttack.totalFrames;
+            }
+
+            performNeutralSpecial() {
+                this.specialCooldown = 38;
+                this.state = 'ATTACK';
+                this.hasHitThisAttack = true;
+                this.invincibleTimer = 0;
+                if (this.isGrounded) this.vx = -this.facing * 2.2;
+
+                if (this.charType === 'KAGE') {
+                    this.currentAttack = { name: 'SHURIKEN', startup: 4, active: 4, totalFrames: 18 };
+                    this.stateTimer = 18;
+                    playSound('light_swing');
+                    setTimeout(() => {
+                        if (gameState === 'FIGHT') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 36, this.y - 56, this.facing, false, 'SHURIKEN'));
+                        }
+                    }, 50);
+                    setTimeout(() => {
+                        if (gameState === 'FIGHT') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 36, this.y - 44, this.facing, false, 'SHURIKEN'));
+                        }
+                    }, 130);
+                } else if (this.charType === 'GOU') {
+                    this.currentAttack = { name: 'HEAVY_WAVE', startup: 9, active: 5, totalFrames: 28 };
+                    this.stateTimer = 28;
+                    playSound('heavy_swing');
+                    setTimeout(() => {
+                        if (this.state === 'ATTACK' && this.currentAttack?.name === 'HEAVY_WAVE') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 46, this.y - 52, this.facing, false, 'HEAVY_WAVE'));
+                            spawnHitSparks(this.x + this.facing * 42, this.y - 52, '#f59e0b', 10, 0.8);
+                        }
+                    }, 110);
+                } else if (this.charType === 'LUNA') {
+                    this.currentAttack = { name: 'STAR_ORB', startup: 6, active: 5, totalFrames: 22 };
+                    this.stateTimer = 22;
+                    playSound('hadou');
+                    setTimeout(() => {
+                        if (this.state === 'ATTACK' && this.currentAttack?.name === 'STAR_ORB') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 40, this.y - 52, this.facing, false, 'STAR_ORB'));
+                            spawnHitSparks(this.x + this.facing * 38, this.y - 52, '#f472b6', 8, 0.7);
+                        }
+                    }, 80);
+                } else if (this.charType === 'POPO') {
+                    this.currentAttack = { name: 'STAR_CUTTER', startup: 6, active: 5, totalFrames: 22 };
+                    this.stateTimer = 22;
+                    playSound('hadou');
+                    setTimeout(() => {
+                        if (this.state === 'ATTACK' && this.currentAttack?.name === 'STAR_CUTTER') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 38, this.y - 46, this.facing, false, 'STAR_CUTTER'));
+                            spawnHitSparks(this.x + this.facing * 36, this.y - 46, '#fde047', 8, 0.7);
+                        }
+                    }, 80);
+                } else {
+                    this.currentAttack = { name: 'HADOU', startup: 7, active: 4, totalFrames: 24 };
+                    this.stateTimer = 24;
+                    playSound('hadou');
+                    setTimeout(() => {
+                        if (this.state === 'ATTACK' && this.currentAttack?.name === 'HADOU') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 42, this.y - 52, this.facing, false, 'HADOU'));
+                            spawnHitSparks(this.x + this.facing * 38, this.y - 52, this.accentColor, 6, 0.6);
+                        }
+                    }, 90);
+                }
+            }
+
+            performUpSpecial(leftPressed = false, rightPressed = false) {
+                this.canUpB = false;
+                this.isGrounded = false;
+                this.state = 'ATTACK';
+                this.hasHitThisAttack = false;
+                this.invincibleTimer = 14;
+
+                if (leftPressed) this.facing = -1;
+                else if (rightPressed) this.facing = 1;
+                else if (this.x < STAGE.main.x) this.facing = 1;
+                else if (this.x > STAGE.main.x + STAGE.main.w) this.facing = -1;
+
+                playSound('jump');
+
+                if (this.charType === 'KAGE') {
+                    spawnHitSparks(this.x, this.y - 45, '#c084fc', 18, 1.1);
+                    this.x += this.facing * 68;
+                    this.vy = -17.5;
+                    this.vx = this.facing * 9.5;
+                    addFloatingText(this.x, this.y - 90, this.spec.recoveryName, '#c084fc');
+                } else if (this.charType === 'GOU') {
+                    spawnHitSparks(this.x, this.y - 30, '#fbbf24', 20, 1.2);
+                    this.vy = -19.5;
+                    this.vx = this.facing * 7.8;
+                    addFloatingText(this.x, this.y - 95, this.spec.recoveryName, '#fbbf24');
+                } else if (this.charType === 'LUNA') {
+                    spawnHitSparks(this.x, this.y - 40, '#f472b6', 18, 1.0);
+                    this.vy = -19.0;
+                    this.vx = this.facing * 7.2;
+                    addFloatingText(this.x, this.y - 90, this.spec.recoveryName, '#f9a8d4');
+                } else if (this.charType === 'POPO') {
+                    spawnHitSparks(this.x, this.y - 35, '#fde047', 16, 1.0);
+                    this.vy = -18.5;
+                    this.vx = this.facing * 6.8;
+                    addFloatingText(this.x, this.y - 90, this.spec.recoveryName, '#fde047');
+                } else {
+                    spawnHitSparks(this.x, this.y - 35, '#38bdf8', 14, 0.9);
+                    this.vy = -20.5;
+                    this.vx = this.facing * 6.2;
+                    addFloatingText(this.x, this.y - 90, this.spec.recoveryName, '#38bdf8');
+                }
+
+                this.currentAttack = {
+                    name: 'UP_SPECIAL',
+                    damage: 12,
+                    baseKb: 7.5,
+                    kbGrowth: 0.15,
+                    angle: -0.75,
+                    startup: 2,
+                    active: 11,
+                    totalFrames: 26,
+                    rangeX: 84,
+                    rangeY: 72,
+                    offsetY: -65
+                };
+                this.stateTimer = this.currentAttack.totalFrames;
+            }
+
+            performSuper() {
+                this.superMeter = 0;
+                this.state = 'ATTACK';
+                this.hasHitThisAttack = false;
+                this.invincibleTimer = 28;
+                playSound('super');
+
+                if (this.charType === 'KAGE') {
+                    screenShake = 18;
+                    hitstopFrames = 8;
+                    addFloatingText(this.x, this.y - 95, '紫電一閃・影滅斬！！', '#e879f9');
+                    spawnHitSparks(this.x, this.y - 45, '#e879f9', 26, 1.5);
+                    this.x = Math.max(STAGE.main.x - 40, Math.min(STAGE.main.x + STAGE.main.w + 40, this.x + this.facing * 210));
+                    this.vx = this.facing * 14;
+                    this.vy = -4;
+                    spawnHitSparks(this.x, this.y - 45, '#67e8f9', 24, 1.5);
+                    this.currentAttack = {
+                        name: 'SUPER_KAGE',
+                        damage: 25,
+                        baseKb: 13.5,
+                        kbGrowth: 0.24,
+                        angle: -0.45,
+                        startup: 1,
+                        active: 12,
+                        totalFrames: 28,
+                        rangeX: 165,
+                        rangeY: 96,
+                        offsetY: -54
+                    };
+                } else if (this.charType === 'GOU') {
+                    screenShake = 22;
+                    hitstopFrames = 10;
+                    addFloatingText(this.x, this.y - 100, '雷神メガトンインパクト！！', '#fbbf24');
+                    spawnHitSparks(this.x, this.y - 30, '#fbbf24', 32, 1.7);
+                    this.vx = this.facing * 8;
+                    this.currentAttack = {
+                        name: 'SUPER_GOU',
+                        damage: 32,
+                        baseKb: 15.5,
+                        kbGrowth: 0.28,
+                        angle: -0.68,
+                        startup: 3,
+                        active: 11,
+                        totalFrames: 32,
+                        rangeX: 185,
+                        rangeY: 110,
+                        offsetY: -56
+                    };
+                } else if (this.charType === 'LUNA') {
+                    screenShake = 15;
+                    hitstopFrames = 7;
+                    addFloatingText(this.x, this.y - 95, 'スターライト・メテオシャワー！！', '#f9a8d4');
+                    spawnHitSparks(this.x, this.y - 45, '#f472b6', 26, 1.4);
+                    [-24, 0, 24].forEach((dy, idx) => {
+                        setTimeout(() => {
+                            if (gameState === 'FIGHT') {
+                                projectiles.push(new Projectile(this, this.x + this.facing * 48, this.y - 52 + dy, this.facing, true, 'STAR_ORB'));
+                            }
+                        }, idx * 75);
+                    });
+                    this.currentAttack = { name: 'SUPER_LUNA', startup: 2, active: 10, totalFrames: 28 };
+                } else if (this.charType === 'POPO') {
+                    screenShake = 17;
+                    hitstopFrames = 8;
+                    addFloatingText(this.x, this.y - 95, 'ウルトラ・スターストーム！！', '#fde047');
+                    spawnHitSparks(this.x, this.y - 35, '#fde047', 28, 1.5);
+                    projectiles.push(new Projectile(this, this.x + this.facing * 50, this.y - 48, this.facing, true, 'STAR_CUTTER'));
+                    setTimeout(() => {
+                        if (gameState === 'FIGHT') {
+                            projectiles.push(new Projectile(this, this.x + this.facing * 50, this.y - 24, this.facing, true, 'STAR_CUTTER'));
+                        }
+                    }, 110);
+                    this.currentAttack = { name: 'SUPER_POPO', startup: 2, active: 10, totalFrames: 28 };
+                } else {
+                    screenShake = 16;
+                    hitstopFrames = 8;
+                    addFloatingText(this.x, this.y - 95, '真・昇龍烈破！！', '#38bdf8');
+                    spawnHitSparks(this.x, this.y - 45, '#38bdf8', 26, 1.5);
+                    projectiles.push(new Projectile(this, this.x + this.facing * 52, this.y - 52, this.facing, true, 'HADOU'));
+                    this.currentAttack = { name: 'SUPER_RYUJI', startup: 2, active: 8, totalFrames: 28 };
+                }
+                this.stateTimer = this.currentAttack.totalFrames;
+            }
+
+            getActiveHitbox() {
+                if (this.state !== 'ATTACK' || !this.currentAttack) return null;
+                const atk = this.currentAttack;
+                if (!atk.damage) return null;
+                const elapsed = atk.totalFrames - this.stateTimer;
+                if (elapsed >= atk.startup && elapsed <= atk.startup + atk.active) {
+                    const cx = this.x + this.facing * (atk.rangeX * 0.42);
+                    const topY = this.y + atk.offsetY - atk.rangeY * 0.5;
+                    const bottomY = this.y + atk.offsetY + atk.rangeY * 0.5;
+                    return {
+                        cx,
+                        halfW: atk.rangeX * 0.65,
+                        topY,
+                        bottomY,
+                        damage: atk.damage,
+                        baseKb: atk.baseKb,
+                        kbGrowth: atk.kbGrowth,
+                        angle: atk.angle,
+                        dir: this.facing
+                    };
+                }
+                return null;
+            }
+
+            takeHit(damage, baseKb, kbGrowth, angle, hitDir, attacker) {
+                if (this.invincibleTimer > 0 || gameState !== 'FIGHT') return false;
+
+                if (this.state === 'SHIELD') {
+                    this.shieldHp = Math.max(0, this.shieldHp - damage * 1.4);
+                    this.vx = hitDir * 4.5;
+                    playSound('block');
+                    spawnHitSparks(this.x + hitDir * 20, this.y - 45, '#38bdf8', 8, 0.7);
+                    addFloatingText(this.x, this.y - 75, 'GUARD', '#38bdf8');
+                    if (attacker) attacker.superMeter = Math.min(100, attacker.superMeter + 4);
+                    return true;
+                }
+
+                this.damagePercent = Math.min(999, this.damagePercent + damage);
+                if (attacker) {
+                    attacker.superMeter = Math.min(100, attacker.superMeter + damage * 1.15);
+                }
+                this.superMeter = Math.min(100, this.superMeter + damage * 0.65);
+
+                const kbPower = (baseKb + (this.damagePercent * kbGrowth)) * this.spec.weight;
+                const isHeavyLaunch = kbPower >= 13.5 || this.damagePercent >= 105;
+
+                this.vx = Math.cos(angle) * kbPower * hitDir * 1.35;
+                this.vy = Math.sin(angle) * kbPower * 1.25;
+                this.isGrounded = false;
+                this.currentAttack = null;
+                this.state = isHeavyLaunch ? 'LAUNCHED' : 'HITSTUN';
+                this.stateTimer = Math.min(48, Math.max(12, Math.round(kbPower * 1.5)));
+
+                if (isHeavyLaunch) {
+                    playSound('hit_heavy');
+                    hitstopFrames = 7;
+                    screenShake = 13;
+                    spawnHitSparks(this.x, this.y - 45, '#fb7185', 22, 1.4);
+                    addFloatingText(this.x, this.y - 85, `${Math.round(this.damagePercent)}%!!`, '#fb7185');
+                } else {
+                    playSound('hit_light');
+                    hitstopFrames = 3;
+                    screenShake = 5;
+                    spawnHitSparks(this.x, this.y - 45, '#facc15', 10, 0.9);
+                }
+                return true;
+            }
+
+            handleBlastKO(opponent) {
+                playSound('ko');
+                screenShake = 22;
+                hitstopFrames = 10;
+                this.stocks = Math.max(0, this.stocks - 1);
+
+                const bx = Math.max(40, Math.min(GAME_WIDTH - 40, this.x));
+                const by = Math.max(40, Math.min(GAME_HEIGHT - 40, this.y));
+                spawnHitSparks(bx, by, this.accentColor, 34, 1.8);
+
+                const koName = this.id === 1 ? `P1 (${this.spec.jpName})` : `CPU (${this.spec.jpName})`;
+                koBannerText = `GAME! ${koName} BURST!`;
+                koBannerTimer = 75;
+
+                if (opponent && opponent.stocks > 0) {
+                    opponent.superMeter = Math.min(100, opponent.superMeter + 20);
+                }
+
+                if (this.stocks <= 0) {
+                    const winnerId = opponent ? opponent.id : (this.id === 1 ? 2 : 1);
+                    const winSub = winnerId === 1 ? '3ストック先取でPLAYER 1の勝利！' : '3ストック先取でCPUの勝利！';
+                    setTimeout(() => {
+                        if (gameState === 'FIGHT') showResult(winnerId, winSub);
+                    }, 650);
+                } else {
+                    this.respawn(false);
+                }
+            }
+
+            draw(ctx) {
+                if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer / 3) % 2 === 1) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.45;
+                    this.drawBody(ctx);
+                    ctx.restore();
+                    return;
+                }
+                this.drawBody(ctx);
+            }
+
+            drawBody(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                if (this.state === 'DODGE') {
+                    ctx.globalAlpha = 0.45;
+                }
+
+                const h = this.height;
+                const bob = (this.state === 'IDLE') ? Math.sin(this.animFrame * 0.12) * 3 : 0;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+                ctx.beginPath();
+                ctx.ellipse(0, 2, this.width * 0.54, 7.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.invincibleTimer > 0) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([6, 4]);
+                    ctx.beginPath();
+                    ctx.arc(0, -h * 0.48, h * 0.56, this.animFrame * 0.08, this.animFrame * 0.08 + Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                if (this.superMeter >= 100) {
+                    ctx.save();
+                    const auraGrad = ctx.createRadialGradient(0, -h * 0.5, 6, 0, -h * 0.5, h * 0.74);
+                    auraGrad.addColorStop(0, 'rgba(250, 204, 21, 0.05)');
+                    auraGrad.addColorStop(0.7, 'rgba(250, 204, 21, 0.32)');
+                    auraGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+                    ctx.fillStyle = auraGrad;
+                    ctx.beginPath();
+                    ctx.arc(0, -h * 0.5, h * 0.74, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                if (this.state === 'LAUNCHED' || this.state === 'HITSTUN') {
+                    ctx.rotate(Math.sin(this.animFrame * 0.6) * 0.35);
+                }
+
+                if (this.charType === 'POPO') {
+                    const isDamaged = this.state === 'HITSTUN' || this.state === 'LAUNCHED';
+                    const bodyGrad = ctx.createRadialGradient(-6, -38 + bob, 4, 0, -28 + bob, 26);
+                    if (isDamaged) {
+                        bodyGrad.addColorStop(0, '#ffffff');
+                        bodyGrad.addColorStop(1, '#e2e8f0');
+                    } else {
+                        bodyGrad.addColorStop(0, '#fbcfe8');
+                        bodyGrad.addColorStop(0.65, this.color);
+                        bodyGrad.addColorStop(1, '#db2777');
+                    }
+
+                    const flap = !this.isGrounded ? Math.sin(this.animFrame * 0.55) * 0.55 : 0.15;
+                    ctx.save();
+                    ctx.translate(-this.facing * 20, -30 + bob);
+                    ctx.rotate(-this.facing * flap);
+                    ctx.fillStyle = '#fef08a';
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.ellipse(-this.facing * 8, 0, 12.5, 7.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.fillStyle = bodyGrad;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.arc(0, -28 + bob, 24, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                    ctx.beginPath();
+                    ctx.ellipse(-7, -42 + bob, 7, 3.5, -0.4, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#fff1f2';
+                    ctx.beginPath();
+                    ctx.ellipse(this.facing * 4, -22 + bob, 13, 10, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.ellipse(this.facing * 8 - 4, -33 + bob, 3.8, 6.8, 0, 0, Math.PI * 2);
+                    ctx.ellipse(this.facing * 8 + 6, -33 + bob, 3.8, 6.8, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(this.facing * 8 - 4.5, -35.8 + bob, 1.7, 0, Math.PI * 2);
+                    ctx.arc(this.facing * 8 + 5.5, -35.8 + bob, 1.7, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#fda4af';
+                    ctx.beginPath();
+                    ctx.arc(this.facing * 8 - 8.5, -26 + bob, 3.8, 0, Math.PI * 2);
+                    ctx.arc(this.facing * 8 + 10.5, -26 + bob, 3.8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.beginPath();
+                    ctx.ellipse(-12, -3, 10.5, 6.5, 0, 0, Math.PI * 2);
+                    ctx.ellipse(12, -3, 10.5, 6.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.charType === 'LUNA') {
+                    const isDamaged = this.state === 'HITSTUN' || this.state === 'LAUNCHED';
+                    const sway = Math.sin(this.animFrame * 0.14) * 3.5;
+
+                    const hairGrad = ctx.createLinearGradient(0, -h + bob, 0, -14 + bob);
+                    hairGrad.addColorStop(0, isDamaged ? '#ffffff' : '#f9a8d4');
+                    hairGrad.addColorStop(1, isDamaged ? '#f1f5f9' : '#ec4899');
+                    ctx.fillStyle = hairGrad;
+                    ctx.strokeStyle = '#fbcfe8';
+                    ctx.lineWidth = 1.5;
+
+                    ctx.beginPath();
+                    ctx.ellipse(-18, -h + 22 + bob + sway * 0.5, 9.5, 26, 0.28, 0, Math.PI * 2);
+                    ctx.ellipse(18, -h + 22 + bob - sway * 0.5, 9.5, 26, -0.28, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    const walkOffset = (this.state === 'WALK') ? Math.sin(this.animFrame * 0.35) * 8 : 0;
+                    ctx.fillStyle = isDamaged ? '#ffffff' : '#fff1f2';
+                    ctx.fillRect(-13 + walkOffset, -20, 9, 16);
+                    ctx.fillRect(4 - walkOffset, -20, 9, 16);
+                    ctx.fillStyle = isDamaged ? '#ffffff' : '#db2777';
+                    ctx.beginPath();
+                    ctx.roundRect(-14 + walkOffset, -7, 11, 7, 3);
+                    ctx.roundRect(3 - walkOffset, -7, 11, 7, 3);
+                    ctx.fill();
+
+                    const dressGrad = ctx.createLinearGradient(0, -h + 24 + bob, 0, -18 + bob);
+                    dressGrad.addColorStop(0, isDamaged ? '#ffffff' : '#f472b6');
+                    dressGrad.addColorStop(1, isDamaged ? '#ffffff' : '#db2777');
+                    ctx.fillStyle = dressGrad;
+                    ctx.strokeStyle = '#fbcfe8';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(-13, -h + 24 + bob);
+                    ctx.lineTo(13, -h + 24 + bob);
+                    ctx.lineTo(9, -36 + bob);
+                    ctx.lineTo(20, -18 + bob);
+                    ctx.lineTo(-20, -18 + bob);
+                    ctx.lineTo(-9, -36 + bob);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#facc15';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.moveTo(-19, -19 + bob);
+                    ctx.lineTo(19, -19 + bob);
+                    ctx.stroke();
+
+                    const bustY = -h + 33 + bob;
+                    ctx.fillStyle = isDamaged ? '#ffffff' : '#f9a8d4';
+                    ctx.beginPath();
+                    ctx.arc(-5.5, bustY, 6.2, 0, Math.PI * 2);
+                    ctx.arc(5.5, bustY, 6.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#f472b6';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#facc15';
+                    ctx.beginPath();
+                    ctx.arc(0, bustY - 1, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = isDamaged ? '#ffffff' : '#fde68a';
+                    ctx.beginPath();
+                    ctx.arc(0, -h + 13 + bob, 14.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = isDamaged ? '#ffffff' : '#f472b6';
+                    ctx.beginPath();
+                    ctx.arc(0, -h + 11 + bob, 15, Math.PI * 0.95, Math.PI * 2.05);
+                    ctx.lineTo(14, -h + 15 + bob);
+                    ctx.lineTo(6, -h + 9 + bob);
+                    ctx.lineTo(0, -h + 15 + bob);
+                    ctx.lineTo(-6, -h + 9 + bob);
+                    ctx.lineTo(-14, -h + 15 + bob);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = '#facc15';
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -h + 1 + bob);
+                    ctx.lineTo(-12, -h - 6 + bob);
+                    ctx.lineTo(-10, -h + 5 + bob);
+                    ctx.closePath();
+                    ctx.fill(); ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(0, -h + 1 + bob);
+                    ctx.lineTo(12, -h - 6 + bob);
+                    ctx.lineTo(10, -h + 5 + bob);
+                    ctx.closePath();
+                    ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.arc(0, -h + 1 + bob, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    const eyeX = this.facing * 5;
+                    ctx.fillStyle = '#1e1b4b';
+                    ctx.beginPath();
+                    ctx.ellipse(eyeX - 3.5, -h + 14 + bob, 3.2, 4.4, 0, 0, Math.PI * 2);
+                    ctx.ellipse(eyeX + 4.5, -h + 14 + bob, 3.2, 4.4, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(eyeX - 4.2, -h + 12.5 + bob, 1.4, 0, Math.PI * 2);
+                    ctx.arc(eyeX + 3.8, -h + 12.5 + bob, 1.4, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = 'rgba(251, 113, 133, 0.55)';
+                    ctx.beginPath();
+                    ctx.ellipse(eyeX - 6, -h + 18 + bob, 3.5, 2, 0, 0, Math.PI * 2);
+                    ctx.ellipse(eyeX + 7, -h + 18 + bob, 3.5, 2, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#be185d';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(eyeX + 0.5, -h + 18.5 + bob, 2.5, 0.15 * Math.PI, 0.85 * Math.PI);
+                    ctx.stroke();
+                } else {
+                    const bodyColor = (this.state === 'HITSTUN' || this.state === 'LAUNCHED') ? '#ffffff' : this.color;
+                    const bodyW = this.charType === 'GOU' ? 44 : 36;
+                    const bodyX = -bodyW / 2;
+
+                    const torsoGrad = ctx.createLinearGradient(bodyX, -h + 24 + bob, bodyX + bodyW, -18 + bob);
+                    torsoGrad.addColorStop(0, bodyColor);
+                    torsoGrad.addColorStop(1, this.charType === 'GOU' ? '#78350f' : '#1e1b4b');
+
+                    ctx.fillStyle = torsoGrad;
+                    ctx.beginPath();
+                    ctx.roundRect(bodyX, -h + 24 + bob, bodyW, h - 42, 8);
+                    ctx.fill();
+
+                    ctx.strokeStyle = this.charType === 'KAGE' ? '#e0e7ff' : 'rgba(255,255,255,0.5)';
+                    ctx.lineWidth = this.charType === 'KAGE' ? 2.5 : 1.6;
+                    ctx.stroke();
+
+                    ctx.fillStyle = this.charType === 'KAGE' ? '#22d3ee' : '#111827';
+                    ctx.fillRect(bodyX, -38 + bob, bodyW, 7);
+
+                    ctx.fillStyle = this.charType === 'KAGE' ? '#6366f1' : '#fde68a';
+                    ctx.beginPath();
+                    ctx.arc(0, -h + 14 + bob, 14, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (this.charType === 'KAGE') {
+                        ctx.strokeStyle = '#e0e7ff';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = this.charType === 'KAGE' ? '#22d3ee' : this.accentColor;
+                    ctx.fillRect(-13, -h + 5 + bob, 26, 5);
+                    const tailWave = Math.sin(this.animFrame * 0.25) * 4;
+                    ctx.beginPath();
+                    ctx.moveTo(-this.facing * 12, -h + 7 + bob);
+                    ctx.lineTo(-this.facing * 32, -h + 2 + tailWave + bob);
+                    ctx.lineTo(-this.facing * 26, -h + 15 + tailWave + bob);
+                    ctx.fill();
+
+                    if (this.charType === 'KAGE') {
+                        ctx.fillStyle = '#312e81';
+                        ctx.fillRect(-11, -h + 14 + bob, 22, 9);
+                        ctx.strokeStyle = '#67e8f9';
+                        ctx.lineWidth = 4.5;
+                        ctx.beginPath();
+                        ctx.moveTo(-this.facing * 8, -h + 24 + bob);
+                        ctx.lineTo(-this.facing * 28, -h - 10 + bob);
+                        ctx.stroke();
+                    }
+
+                    if (this.charType === 'GOU') {
+                        ctx.fillStyle = '#fef08a';
+                        ctx.beginPath();
+                        ctx.moveTo(-8, -h + 4 + bob);
+                        ctx.lineTo(-14, -h - 10 + bob);
+                        ctx.lineTo(-2, -h + 2 + bob);
+                        ctx.moveTo(8, -h + 4 + bob);
+                        ctx.lineTo(14, -h - 10 + bob);
+                        ctx.lineTo(2, -h + 2 + bob);
+                        ctx.fill();
+                    }
+
+                    ctx.fillStyle = this.charType === 'KAGE' ? '#67e8f9' : '#111827';
+                    ctx.fillRect(this.facing * 4, -h + 10 + bob, 6.5, 4);
+
+                    ctx.fillStyle = this.charType === 'KAGE' ? '#4338ca' : '#1f2937';
+                    const walkOffset = (this.state === 'WALK') ? Math.sin(this.animFrame * 0.35) * 8 : 0;
+                    ctx.fillRect(-15 + walkOffset, -18, 11, 18);
+                    ctx.fillRect(4 - walkOffset, -18, 11, 18);
+                }
+
+                let punchX = this.facing * 18;
+                let punchY = -48 + bob;
+
+                if (this.state === 'ATTACK' && this.currentAttack) {
+                    const atk = this.currentAttack;
+                    const elapsed = atk.totalFrames - this.stateTimer;
+                    if (elapsed >= atk.startup && elapsed <= atk.startup + atk.active) {
+                        const isSmash = atk.name.includes('IAI') || atk.name.includes('HAMMER') || atk.name.includes('DRAGON') || atk.name.includes('BURST') || atk.name.includes('AIR_SMASH') || atk.name.includes('METEOR');
+                        punchX = this.facing * (isSmash ? 56 : 42);
+                        punchY = atk.name === 'UP_SPECIAL' ? -78 : (atk.name.includes('DOWN_ATK') ? -20 : -52);
+
+                        ctx.save();
+                        if (atk.name === 'DOWN_SPECIAL' && this.charType === 'RYUJI') {
+                            ctx.shadowBlur = 24;
+                            ctx.shadowColor = '#38bdf8';
+                            ctx.strokeStyle = '#7dd3fc';
+                            ctx.lineWidth = 6.5;
+                            ctx.beginPath();
+                            ctx.ellipse(0, -45, 56, 24, 0, 0, Math.PI * 2);
+                            ctx.stroke();
+                            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+                            ctx.lineWidth = 2.5;
+                            ctx.beginPath();
+                            ctx.ellipse(0, -45, 44, 16, 0, 0, Math.PI * 2);
+                            ctx.stroke();
+                        } else if (atk.name === 'DOWN_SPECIAL' && this.charType === 'GOU') {
+                            ctx.shadowBlur = 28;
+                            ctx.shadowColor = '#f59e0b';
+                            const quakeGrad = ctx.createRadialGradient(this.facing * 55, -10, 8, this.facing * 55, -10, 82);
+                            quakeGrad.addColorStop(0, '#fef08a');
+                            quakeGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.7)');
+                            quakeGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+                            ctx.fillStyle = quakeGrad;
+                            ctx.beginPath();
+                            ctx.ellipse(this.facing * 55, -10, 82, 26, 0, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else if (atk.name === 'DOWN_SPECIAL' && this.charType === 'LUNA') {
+                            ctx.shadowBlur = 26;
+                            ctx.shadowColor = '#f472b6';
+                            ctx.strokeStyle = '#f9a8d4';
+                            ctx.lineWidth = 5;
+                            ctx.beginPath();
+                            ctx.arc(0, -45, 52, 0, Math.PI * 2);
+                            ctx.stroke();
+                            ctx.strokeStyle = '#facc15';
+                            ctx.lineWidth = 2.5;
+                            ctx.beginPath();
+                            ctx.arc(0, -45, 38, this.animFrame * 0.2, this.animFrame * 0.2 + Math.PI * 1.6);
+                            ctx.stroke();
+                        } else if (atk.name === 'DOWN_SPECIAL' && this.charType === 'POPO') {
+                            ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+                            ctx.beginPath();
+                            ctx.arc(0, -25, 46, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.lineWidth = 3;
+                            ctx.stroke();
+                        } else if (atk.name === 'AIR_DOWN_METEOR') {
+                            ctx.shadowBlur = 22;
+                            ctx.shadowColor = '#fb7185';
+                            ctx.strokeStyle = '#fb7185';
+                            ctx.lineWidth = 7;
+                            ctx.beginPath();
+                            ctx.moveTo(-26, -32);
+                            ctx.lineTo(30, 12);
+                            ctx.stroke();
+                            ctx.strokeStyle = '#fef08a';
+                            ctx.lineWidth = 3;
+                            ctx.beginPath();
+                            ctx.moveTo(-18, -36);
+                            ctx.lineTo(22, 6);
+                            ctx.stroke();
+                        } else if (atk.name === 'KAGE_IAI' || atk.name === 'KAGE_SLASH' || atk.name === 'AIR_LIGHT_KAGE' || atk.name === 'DOWN_ATK_KAGE') {
+                            ctx.shadowBlur = 24;
+                            ctx.shadowColor = '#c084fc';
+                            ctx.strokeStyle = '#f0abfc';
+                            ctx.lineWidth = (atk.name === 'KAGE_IAI' || atk.name === 'AIR_LIGHT_KAGE') ? 9 : 5.5;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 28, punchY, atk.name === 'KAGE_IAI' ? 62 : 40, -Math.PI * 0.45, Math.PI * 0.45, this.facing === -1);
+                            ctx.stroke();
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.lineWidth = 2.5;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 28, punchY, atk.name === 'KAGE_IAI' ? 54 : 34, -Math.PI * 0.35, Math.PI * 0.35, this.facing === -1);
+                            ctx.stroke();
+                        } else if (atk.name === 'GOU_HAMMER' || atk.name === 'GOU_BLOW' || atk.name === 'AIR_LIGHT_GOU' || atk.name === 'DOWN_ATK_GOU') {
+                            ctx.shadowBlur = 26;
+                            ctx.shadowColor = '#f59e0b';
+                            const blastGrad = ctx.createRadialGradient(this.facing * 45, punchY, 4, this.facing * 45, punchY, atk.name === 'GOU_HAMMER' ? 54 : 36);
+                            blastGrad.addColorStop(0, '#ffffff');
+                            blastGrad.addColorStop(0.45, '#fbbf24');
+                            blastGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+                            ctx.fillStyle = blastGrad;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 45, punchY, atk.name === 'GOU_HAMMER' ? 54 : 36, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else if (atk.name === 'LUNA_BURST' || atk.name === 'LUNA_WAND' || atk.name === 'AIR_LIGHT_LUNA' || atk.name === 'DOWN_ATK_LUNA') {
+                            ctx.shadowBlur = 26;
+                            ctx.shadowColor = '#f472b6';
+                            const magicGrad = ctx.createRadialGradient(this.facing * 46, punchY, 4, this.facing * 46, punchY, atk.name === 'LUNA_BURST' ? 52 : 34);
+                            magicGrad.addColorStop(0, '#ffffff');
+                            magicGrad.addColorStop(0.5, 'rgba(244, 114, 182, 0.8)');
+                            magicGrad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+                            ctx.fillStyle = magicGrad;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 46, punchY, atk.name === 'LUNA_BURST' ? 52 : 34, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = '#fef08a';
+                            ctx.lineWidth = 3;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 46, punchY, atk.name === 'LUNA_BURST' ? 38 : 24, 0, Math.PI * 2);
+                            ctx.stroke();
+                        } else if (atk.name === 'POPO_HAMMER' || atk.name === 'AIR_LIGHT_POPO' || atk.name === 'DOWN_ATK_POPO') {
+                            ctx.fillStyle = '#b45309';
+                            ctx.fillRect(this.facing * 12, punchY, this.facing * 42, 8);
+                            ctx.fillStyle = '#f59e0b';
+                            ctx.beginPath();
+                            ctx.roundRect(this.facing * 44 - 16, punchY - 20, 32, 46, 6);
+                            ctx.fill();
+                            ctx.strokeStyle = '#fef08a';
+                            ctx.lineWidth = 3;
+                            ctx.stroke();
+                        } else if (atk.name === 'UP_SPECIAL') {
+                            ctx.shadowBlur = 22;
+                            ctx.shadowColor = this.accentColor;
+                            ctx.fillStyle = this.charType === 'LUNA' ? 'rgba(244, 114, 182, 0.58)' : (this.charType === 'POPO' ? 'rgba(250, 204, 21, 0.62)' : 'rgba(56, 189, 248, 0.55)');
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 15, -55, 45, -Math.PI * 0.8, Math.PI * 0.2);
+                            ctx.fill();
+                        } else if (atk.name === 'SUPER_KAGE') {
+                            ctx.shadowBlur = 32;
+                            ctx.shadowColor = '#e879f9';
+                            ctx.strokeStyle = '#f0abfc';
+                            ctx.lineWidth = 12;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 36, -52, 86, -Math.PI * 0.55, Math.PI * 0.55, this.facing === -1);
+                            ctx.stroke();
+                            ctx.strokeStyle = '#67e8f9';
+                            ctx.lineWidth = 5;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 36, -52, 68, -Math.PI * 0.45, Math.PI * 0.45, this.facing === -1);
+                            ctx.stroke();
+                        } else if (atk.name === 'SUPER_GOU') {
+                            ctx.shadowBlur = 36;
+                            ctx.shadowColor = '#fbbf24';
+                            const superGouGrad = ctx.createRadialGradient(this.facing * 58, -52, 10, this.facing * 58, -52, 95);
+                            superGouGrad.addColorStop(0, '#ffffff');
+                            superGouGrad.addColorStop(0.4, '#fbbf24');
+                            superGouGrad.addColorStop(0.8, 'rgba(239, 68, 68, 0.75)');
+                            superGouGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                            ctx.fillStyle = superGouGrad;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 58, -52, 95, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else {
+                            ctx.shadowBlur = 22;
+                            ctx.shadowColor = isSmash ? '#f43f5e' : '#38bdf8';
+                            ctx.fillStyle = isSmash ? 'rgba(244, 63, 94, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 26, punchY, isSmash ? 46 : 32, -Math.PI / 2, Math.PI / 2, this.facing === -1);
+                            ctx.fill();
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.lineWidth = 2.5;
+                            ctx.beginPath();
+                            ctx.arc(this.facing * 26, punchY, isSmash ? 38 : 26, -Math.PI / 2.2, Math.PI / 2.2, this.facing === -1);
+                            ctx.stroke();
+                        }
+                        ctx.restore();
+                    }
+                }
+
+                if (this.charType !== 'POPO') {
+                    ctx.fillStyle = this.charType === 'KAGE' ? '#a5b4fc' : (this.charType === 'LUNA' ? '#fbcfe8' : '#fde68a');
+                    ctx.beginPath();
+                    ctx.arc(punchX, punchY, this.charType === 'GOU' ? 11 : 7.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                if (this.state === 'SHIELD') {
+                    const radius = 36 + (this.shieldHp / 100) * 18;
+                    ctx.save();
+                    const shGrad = ctx.createRadialGradient(0, -h * 0.5, radius * 0.2, 0, -h * 0.5, radius);
+                    shGrad.addColorStop(0, 'rgba(56, 189, 248, 0.05)');
+                    shGrad.addColorStop(1, this.shieldHp > 35 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(244, 63, 94, 0.35)');
+                    ctx.fillStyle = shGrad;
+                    ctx.strokeStyle = this.shieldHp > 35 ? '#7dd3fc' : '#fb7185';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, -h * 0.5, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.fillStyle = this.accentColor;
+                ctx.font = '900 12px "Black Ops One", sans-serif';
+                ctx.textAlign = 'center';
+                const p2Name = playMode === 'ONLINE' ? 'P2' : 'CPU';
+                const tag = this.id === 1 ? `▼ P1 (${this.spec.jpName})` : `▼ ${p2Name} (${this.spec.jpName})`;
+                ctx.fillText(tag, 0, -h - 16);
+
+                ctx.restore();
+            }
+        }
+
+        const p1 = new SmashFighter(1, 340, 'RYUJI', '#38bdf8', {
+            left: ['KeyA'],
+            right: ['KeyD'],
+            up: ['KeyW'],
+            down: ['KeyS'],
+            attack: ['KeyJ'],
+            special: ['KeyK'],
+            shield: ['KeyL']
+        });
+        const p2 = new SmashFighter(2, GAME_WIDTH - 340, 'KAGE', '#fb7185', {});
+
+        const keysPressed = {};
+        const keysJustPressed = {};
+        const touchState = {
+            left: false, right: false, up: false, down: false,
+            attack: false, special: false, shield: false
+        };
+        const touchJustPressed = { up: false, attack: false, special: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (!keysPressed[e.code]) {
+                keysJustPressed[e.code] = true;
+            }
+            keysPressed[e.code] = true;
+            initAudio();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keysPressed[e.code] = false;
+        });
+
+        function bindTouchButton(id, keyName, isAction = false) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const onPress = (e) => {
+                e.preventDefault();
+                initAudio();
+                el.classList.add('active');
+                if (!touchState[keyName]) {
+                    if (isAction) touchJustPressed[keyName] = true;
+                }
+                touchState[keyName] = true;
+            };
+            const onRelease = (e) => {
+                e.preventDefault();
+                el.classList.remove('active');
+                touchState[keyName] = false;
+            };
+            el.addEventListener('touchstart', onPress, { passive: false });
+            el.addEventListener('touchend', onRelease, { passive: false });
+            el.addEventListener('touchcancel', onRelease, { passive: false });
+            el.addEventListener('mousedown', onPress);
+            el.addEventListener('mouseup', onRelease);
+            el.addEventListener('mouseleave', onRelease);
+        }
+
+        bindTouchButton('btn-left', 'left', false);
+        bindTouchButton('btn-right', 'right', false);
+        bindTouchButton('btn-up', 'up', true);
+        bindTouchButton('btn-down', 'down', false);
+        bindTouchButton('btn-attack', 'attack', true);
+        bindTouchButton('btn-special', 'special', true);
+        bindTouchButton('btn-shield', 'shield', false);
+
+        function getPlayerInput(controls) {
+            const hasAny = (list) => (list || []).some(code => keysPressed[code]);
+            const hasJust = (list) => (list || []).some(code => keysJustPressed[code]);
+
+            const input = {
+                left: hasAny(controls.left) || touchState.left,
+                right: hasAny(controls.right) || touchState.right,
+                up: hasAny(controls.up) || touchState.up,
+                down: hasAny(controls.down) || touchState.down,
+                upPressed: hasJust(controls.up) || touchJustPressed.up,
+                attackPressed: hasJust(controls.attack) || touchJustPressed.attack,
+                specialPressed: hasJust(controls.special) || touchJustPressed.special,
+                shield: hasAny(controls.shield) || touchState.shield
+            };
+
+            Object.keys(keysJustPressed).forEach(k => { keysJustPressed[k] = false; });
+            touchJustPressed.up = false;
+            touchJustPressed.attack = false;
+            touchJustPressed.special = false;
+            return input;
+        }
+
+        const cpuAIState = {
+            decisionTimer: 0,
+            mode: 'APPROACH',
+            strafeDir: 1,
+            lastMove: 'NONE'
+        };
+
+        function getCPUInput(cpu, target) {
+            const input = {
+                left: false, right: false, up: false, down: false,
+                upPressed: false, attackPressed: false, specialPressed: false, shield: false
+            };
+
+            const dx = target.x - cpu.x;
+            const dy = target.y - cpu.y;
+            const dist = Math.abs(dx);
+
+            const reactionChance = cpuDifficulty === 'HARD' ? 0.85 : (cpuDifficulty === 'NORMAL' ? 0.55 : 0.25);
+            const attackRate = cpuDifficulty === 'HARD' ? 0.14 : (cpuDifficulty === 'NORMAL' ? 0.08 : 0.04);
+            const decisionInterval = cpuDifficulty === 'HARD' ? 14 : (cpuDifficulty === 'NORMAL' ? 24 : 38);
+
+            const stageCenterX = STAGE.main.x + STAGE.main.w * 0.5;
+            const isOffstage = cpu.x < STAGE.main.x - 15 || cpu.x > STAGE.main.x + STAGE.main.w + 15 || cpu.y > STAGE.main.y + 45;
+
+            if (isOffstage) {
+                if (cpu.x < STAGE.main.x) input.right = true;
+                else if (cpu.x > STAGE.main.x + STAGE.main.w) input.left = true;
+
+                if (cpu.y > STAGE.main.y + 15) {
+                    if (cpu.airJumpsUsed < cpu.spec.maxAirJumps && Math.random() < 0.22) {
+                        input.upPressed = true;
+                        cpuAIState.lastMove = 'JUMP';
+                    } else if (cpu.canUpB && cpu.vy > -2 && Math.random() < 0.25) {
+                        input.up = true;
+                        input.specialPressed = true;
+                        cpuAIState.lastMove = 'UP_SPECIAL';
+                    }
+                }
+                return input;
+            }
+
+            cpuAIState.decisionTimer--;
+            if (cpuAIState.decisionTimer <= 0) {
+                cpuAIState.decisionTimer = decisionInterval + Math.floor(Math.random() * 12);
+                const r = Math.random();
+                if (dist > 280) {
+                    cpuAIState.mode = r < 0.65 ? 'APPROACH' : 'ZONE';
+                } else if (dist < 95) {
+                    cpuAIState.mode = r < 0.45 ? 'FIGHT' : (r < 0.78 ? 'RETREAT' : 'HOLD');
+                } else {
+                    cpuAIState.mode = r < 0.45 ? 'APPROACH' : (r < 0.75 ? 'ZONE' : 'HOLD');
+                }
+                cpuAIState.strafeDir = cpu.x < stageCenterX ? 1 : -1;
+            }
+
+            const incomingProj = projectiles.find(pr => {
+                if (!pr.active || pr.owner === cpu) return false;
+                const pdx = cpu.x - pr.x;
+                return Math.sign(pdx) === pr.dir && Math.abs(pdx) < 220 && Math.abs(cpu.y - 40 - pr.y) < 65;
+            });
+
+            if (incomingProj && Math.random() < reactionChance) {
+                const defRoll = Math.random();
+                if (defRoll < 0.4 && cpu.isGrounded && cpu.shieldHp > 25 && cpu.shieldCooldown === 0) {
+                    input.shield = true;
+                    return input;
+                } else if (defRoll < 0.75 && (cpu.isGrounded || cpu.airJumpsUsed < cpu.spec.maxAirJumps)) {
+                    input.upPressed = true;
+                    return input;
+                } else if (cpu.isGrounded && cpu.shieldHp > 25 && cpu.shieldCooldown === 0) {
+                    input.shield = true;
+                    input.down = true;
+                    return input;
+                }
+            }
+
+            if (cpuAIState.mode === 'APPROACH') {
+                if (dx > 55) input.right = true;
+                else if (dx < -55) input.left = true;
+            } else if (cpuAIState.mode === 'RETREAT') {
+                if (dx > 0) input.left = true;
+                else input.right = true;
+            } else if (cpuAIState.mode === 'ZONE') {
+                if (dist < 170) {
+                    if (dx > 0) input.left = true;
+                    else input.right = true;
+                } else if (dist > 340) {
+                    if (dx > 0) input.right = true;
+                    else input.left = true;
+                }
+            }
+
+            if (dy < -75 && cpu.isGrounded && Math.random() < 0.06) {
+                input.upPressed = true;
+            }
+
+            if (dist < 105 && Math.random() < attackRate) {
+                const canUseSmash = (target.damagePercent >= 55 || cpuAIState.lastMove !== 'SMASH') && Math.random() < 0.35;
+                const canUseDownAtk = cpuAIState.lastMove !== 'DOWN_ATTACK' && Math.random() < 0.25;
+                const canUseDownSpecial = cpu.specialCooldown === 0 && cpuAIState.lastMove !== 'DOWN_SPECIAL' && Math.random() < 0.20;
+                const canUseUpSpecial = cpu.canUpB && cpuAIState.lastMove !== 'UP_SPECIAL' && Math.random() < 0.12;
+
+                if (canUseUpSpecial) {
+                    input.up = true;
+                    input.specialPressed = true;
+                    cpuAIState.lastMove = 'UP_SPECIAL';
+                } else if (canUseDownSpecial) {
+                    input.down = true;
+                    input.specialPressed = true;
+                    cpuAIState.lastMove = 'DOWN_SPECIAL';
+                } else if (canUseSmash) {
+                    if (dx >= 0) input.right = true;
+                    else input.left = true;
+                    input.attackPressed = true;
+                    cpuAIState.lastMove = 'SMASH';
+                } else if (canUseDownAtk) {
+                    input.down = true;
+                    input.attackPressed = true;
+                    cpuAIState.lastMove = 'DOWN_ATTACK';
+                } else {
+                    input.attackPressed = true;
+                    cpuAIState.lastMove = 'LIGHT';
+                }
+            } else if (dist >= 150 && dist <= 460 && cpu.specialCooldown === 0 && cpuAIState.lastMove !== 'SPECIAL' && Math.random() < attackRate * 0.45) {
+                if (dx >= 0) input.right = true;
+                else input.left = true;
+                input.specialPressed = true;
+                cpuAIState.lastMove = 'SPECIAL';
+            }
+
+            return input;
+        }
+
+        function updateOnlineStatusUI(text, colorClass = 'text-amber-300') {
+            const el = document.getElementById('online-status');
+            if (el) {
+                el.innerText = text;
+                el.className = `text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 ${colorClass}`;
+            }
+        }
+
+        function setPlayMode(mode) {
+            playMode = mode;
+            const cpuBtn = document.getElementById('mode-cpu');
+            const trainBtn = document.getElementById('mode-training');
+            const onlineBtn = document.getElementById('mode-online');
+            const onlinePanel = document.getElementById('online-panel');
+            const cpuDiffBox = document.getElementById('cpu-diff-box');
+            const p2Label = document.getElementById('p2-label');
+
+            const inactiveCls = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer';
+            cpuBtn.className = inactiveCls;
+            if (trainBtn) trainBtn.className = inactiveCls;
+            onlineBtn.className = inactiveCls;
+
+            if (mode === 'ONLINE') {
+                onlineBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition cursor-pointer';
+                onlinePanel.classList.remove('hidden');
+                cpuDiffBox.classList.add('hidden');
+                p2Label.innerText = '2P（オンライン相手）';
+            } else if (mode === 'TRAINING') {
+                if (trainBtn) trainBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition cursor-pointer';
+                onlinePanel.classList.add('hidden');
+                cpuDiffBox.classList.add('hidden');
+                p2Label.innerText = '練習ターゲット';
+                disconnectOnline();
+            } else {
+                cpuBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 text-white transition cursor-pointer';
+                onlinePanel.classList.add('hidden');
+                cpuDiffBox.classList.remove('hidden');
+                p2Label.innerText = 'CPU ファイター';
+                disconnectOnline();
+            }
+        }
+
+        function openGuideModal() {
+            const modal = document.getElementById('guide-modal');
+            if (modal) modal.classList.remove('hidden');
+            initAudio();
+        }
+
+        function closeGuideModal() {
+            const modal = document.getElementById('guide-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function startTrainingFromGuide() {
+            closeGuideModal();
+            setPlayMode('TRAINING');
+            startGame();
+        }
+
+        function fillTrainingMeter() {
+            p1.superMeter = 100;
+            addFloatingText(p1.x, p1.y - 90, '切り札ゲージ MAX！', '#facc15');
+            playSound('super');
+        }
+
+        function resetTrainingDamage() {
+            p1.damagePercent = 0;
+            p2.damagePercent = 0;
+            p1.stocks = INITIAL_STOCKS;
+            p2.stocks = INITIAL_STOCKS;
+            addFloatingText(p1.x, p1.y - 90, 'ダメージ 0% リセット', '#38bdf8');
+        }
+
+        function toggleTrainingDummy() {
+            trainingDummyActive = !trainingDummyActive;
+            const btn = document.getElementById('btn-toggle-dummy');
+            if (btn) {
+                btn.innerText = trainingDummyActive ? '🤖 相手: 動くCPU' : '🤖 相手: サンドバッグ';
+            }
+        }
+
+        function setupPeerConnection(connection) {
+            conn = connection;
+            conn.on('open', () => {
+                onlineConnected = true;
+                updateOnlineStatusUI('接続完了！対戦可能', 'text-emerald-400');
+                if (isOnlineHost) {
+                    conn.send({
+                        type: 'SETUP',
+                        hostChar: selectedChars[1],
+                        guestChar: selectedChars[2],
+                        stageKey: selectedStageKey
+                    });
+                }
+            });
+
+            conn.on('data', (msg) => {
+                if (!msg || !msg.type) return;
+                if (msg.type === 'SETUP') {
+                    selectedChars[1] = msg.guestChar || 'RYUJI';
+                    selectedChars[2] = msg.hostChar || 'KAGE';
+                    selectChar(1, selectedChars[1]);
+                    selectChar(2, selectedChars[2]);
+                    if (msg.stageKey && STAGE_LIST[msg.stageKey]) {
+                        selectStage(msg.stageKey);
+                    }
+                } else if (msg.type === 'INPUT') {
+                    remoteInputState = { ...remoteInputState, ...msg.input };
+                } else if (msg.type === 'START_MATCH') {
+                    if (msg.hostChar && msg.guestChar) {
+                        if (isOnlineHost) {
+                            selectChar(1, msg.hostChar);
+                            selectChar(2, msg.guestChar);
+                        } else {
+                            selectChar(1, msg.guestChar);
+                            selectChar(2, msg.hostChar);
+                        }
+                    }
+                    if (msg.stageKey && STAGE_LIST[msg.stageKey]) {
+                        selectStage(msg.stageKey);
+                    }
+                    document.getElementById('menu-overlay').classList.add('hidden');
+                    document.getElementById('result-overlay').classList.add('hidden');
+                    document.getElementById('menu-btn').classList.remove('hidden');
+                    resetMatch();
+                } else if (msg.type === 'STATE_SYNC' && !isOnlineHost) {
+                    const s1 = msg.p1;
+                    const s2 = msg.p2;
+                    if (s1 && s2) {
+                        p1.x = s1.x; p1.y = s1.y; p1.vx = s1.vx; p1.vy = s1.vy;
+                        p1.facing = s1.facing; p1.damagePercent = s1.damagePercent;
+                        p1.superMeter = s1.superMeter; p1.stocks = s1.stocks;
+                        p1.state = s1.state; p1.isGrounded = s1.isGrounded;
+
+                        p2.x = s2.x; p2.y = s2.y; p2.vx = s2.vx; p2.vy = s2.vy;
+                        p2.facing = s2.facing; p2.damagePercent = s2.damagePercent;
+                        p2.superMeter = s2.superMeter; p2.stocks = s2.stocks;
+                        p2.state = s2.state; p2.isGrounded = s2.isGrounded;
+                        timer = msg.timer;
+                    }
+                }
+            });
+
+            conn.on('close', () => {
+                onlineConnected = false;
+                updateOnlineStatusUI('切断されました', 'text-rose-400');
+            });
+        }
+
+        function createOnlineRoom() {
+            if (typeof Peer === 'undefined') {
+                updateOnlineStatusUI('通信ライブラリ読込中/未対応', 'text-rose-400');
+                return;
+            }
+            disconnectOnline();
+            const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+            isOnlineHost = true;
+            updateOnlineStatusUI(`部屋作成中 (${code})...`, 'text-amber-300');
+            peer = new Peer('SSMASH-' + code);
+            peer.on('open', () => {
+                updateOnlineStatusUI(`部屋コード: ${code}（相手待ち）`, 'text-cyan-300');
+            });
+            peer.on('connection', (connection) => {
+                setupPeerConnection(connection);
+            });
+            peer.on('error', () => {
+                updateOnlineStatusUI('接続エラー（再試行してください）', 'text-rose-400');
+            });
+        }
+
+        function joinOnlineRoom() {
+            if (typeof Peer === 'undefined') {
+                updateOnlineStatusUI('通信ライブラリ読込中/未対応', 'text-rose-400');
+                return;
+            }
+            const inputEl = document.getElementById('room-code-input');
+            const code = (inputEl ? inputEl.value : '').trim().toUpperCase();
+            if (!code) {
+                updateOnlineStatusUI('部屋コードを入力してください', 'text-rose-400');
+                return;
+            }
+            disconnectOnline();
+            isOnlineHost = false;
+            updateOnlineStatusUI(`部屋 ${code} へ接続中...`, 'text-amber-300');
+            peer = new Peer();
+            peer.on('open', () => {
+                const connection = peer.connect('SSMASH-' + code);
+                setupPeerConnection(connection);
+            });
+            peer.on('error', () => {
+                updateOnlineStatusUI('部屋が見つからないか接続できません', 'text-rose-400');
+            });
+        }
+
+        function disconnectOnline() {
+            onlineConnected = false;
+            if (conn) {
+                try { conn.close(); } catch (e) {}
+                conn = null;
+            }
+            if (peer) {
+                try { peer.destroy(); } catch (e) {}
+                peer = null;
+            }
+            if (playMode === 'ONLINE') {
+                updateOnlineStatusUI('未接続', 'text-amber-300');
+            }
+        }
+
+        function sendOnlineMessage(payload) {
+            if (playMode === 'ONLINE' && onlineConnected && conn && conn.open) {
+                try { conn.send(payload); } catch (e) {}
+            }
+        }
+
+        function selectChar(playerNum, charType) {
+            selectedChars[playerNum] = charType;
+            const prefix = `char-p${playerNum}`;
+            const activeColor = playerNum === 1 ? 'bg-cyan-600' : 'bg-rose-600';
+            CHAR_KEYS.forEach(c => {
+                const el = document.getElementById(`${prefix}-${c.toLowerCase()}`);
+                if (el) {
+                    el.className = (c === charType)
+                        ? `px-1.5 py-1.5 rounded text-[11px] font-bold ${activeColor} text-white transition cursor-pointer`
+                        : 'px-1.5 py-1.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer';
+                }
+            });
+        }
+
+        function shuffleChar(playerNum) {
+            const candidates = CHAR_KEYS.filter(c => c !== selectedChars[playerNum]);
+            const nextChar = candidates[Math.floor(Math.random() * candidates.length)] || CHAR_KEYS[0];
+            selectChar(playerNum, nextChar);
+            initAudio();
+        }
+
+        function selectStage(stageKey) {
+            selectedStageKey = stageKey;
+            const data = STAGE_LIST[stageKey] || STAGE_LIST.BATTLEFIELD;
+            STAGE.theme = data.theme;
+            STAGE.main = { ...data.main };
+            STAGE.platforms = data.platforms.map(p => ({ ...p }));
+            STAGE_KEYS.forEach(key => {
+                const el = document.getElementById(`stage-${key.toLowerCase()}`);
+                if (el) {
+                    el.className = (key === stageKey)
+                        ? 'px-2.5 py-1 rounded text-xs font-bold bg-indigo-600 text-white transition cursor-pointer'
+                        : 'px-2.5 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer';
+                }
+            });
+        }
+
+        function shuffleStage() {
+            const candidates = STAGE_KEYS.filter(k => k !== selectedStageKey);
+            const nextStage = candidates[Math.floor(Math.random() * candidates.length)] || STAGE_KEYS[0];
+            selectStage(nextStage);
+            initAudio();
+        }
+
+        function setDifficulty(diff) {
+            cpuDifficulty = diff;
+            ['easy', 'normal', 'hard'].forEach(d => {
+                const el = document.getElementById(`diff-${d}`);
+                if (el) {
+                    el.className = (d.toUpperCase() === diff)
+                        ? 'px-2 py-1 rounded text-xs font-bold bg-indigo-600 text-white transition cursor-pointer'
+                        : 'px-2 py-1 rounded text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer';
+                }
+            });
+        }
+
+        function resetMatch() {
+            selectStage(selectedStageKey);
+            p1.spawnX = STAGE.main.x + 120;
+            p1.spawnY = STAGE.main.y;
+            p2.spawnX = STAGE.main.x + STAGE.main.w - 120;
+            p2.spawnY = STAGE.main.y;
+
+            p1.resetAll(selectedChars[1]);
+            p2.resetAll(selectedChars[2]);
+
+            particles = [];
+            floatingTexts = [];
+            projectiles = [];
+            timer = MATCH_TIME;
+            hitstopFrames = 0;
+            screenShake = 0;
+            koBannerTimer = 0;
+            introTimer = 75;
+            gameState = 'INTRO';
+
+            const trainBar = document.getElementById('training-bar');
+            if (trainBar) {
+                if (playMode === 'TRAINING') trainBar.classList.remove('hidden');
+                else trainBar.classList.add('hidden');
+            }
+            addFloatingText(GAME_WIDTH / 2, GAME_HEIGHT * 0.36, 'READY...', '#38bdf8');
+        }
+
+        function startGame() {
+            initAudio();
+            if (playMode === 'ONLINE' && onlineConnected) {
+                sendOnlineMessage({
+                    type: 'START_MATCH',
+                    hostChar: selectedChars[1],
+                    guestChar: selectedChars[2],
+                    stageKey: selectedStageKey
+                });
+            }
+            document.getElementById('menu-overlay').classList.add('hidden');
+            document.getElementById('result-overlay').classList.add('hidden');
+            document.getElementById('menu-btn').classList.remove('hidden');
+            resetMatch();
+        }
+
+        function rematch() {
+            startGame();
+        }
+
+        function openMenu() {
+            gameState = 'MENU';
+            const trainBar = document.getElementById('training-bar');
+            if (trainBar) trainBar.classList.add('hidden');
+            document.getElementById('result-overlay').classList.add('hidden');
+            document.getElementById('menu-btn').classList.add('hidden');
+            document.getElementById('menu-overlay').classList.remove('hidden');
+        }
+
+        function showResult(winnerId, subtext) {
+            gameState = 'RESULT';
+            const titleEl = document.getElementById('winner-text');
+            const subEl = document.getElementById('result-subtext');
+            if (winnerId === 1) {
+                titleEl.innerText = 'PLAYER 1 WINS!';
+                titleEl.className = 'title-font text-4xl sm:text-6xl font-black text-cyan-400 mb-2 drop-shadow-lg';
+            } else if (winnerId === 2) {
+                titleEl.innerText = playMode === 'ONLINE' ? 'PLAYER 2 WINS!' : 'CPU WINS!';
+                titleEl.className = 'title-font text-4xl sm:text-6xl font-black text-rose-500 mb-2 drop-shadow-lg';
+            } else {
+                titleEl.innerText = 'DRAW GAME';
+                titleEl.className = 'title-font text-4xl sm:text-6xl font-black text-amber-400 mb-2 drop-shadow-lg';
+            }
+            subEl.innerText = subtext;
+            document.getElementById('result-overlay').classList.remove('hidden');
+        }
+
+        function drawStage(ctx) {
+            const padX = 360;
+            const padY = 260;
+            const bgX = -padX;
+            const bgY = -padY;
+            const bgW = GAME_WIDTH + padX * 2;
+            const bgH = GAME_HEIGHT + padY * 2;
+
+            const skyGrad = ctx.createLinearGradient(0, bgY, 0, bgY + bgH);
+            if (STAGE.theme === 'VOLCANO') {
+                skyGrad.addColorStop(0, '#090102');
+                skyGrad.addColorStop(0.45, '#3b0707');
+                skyGrad.addColorStop(0.82, '#9a3412');
+                skyGrad.addColorStop(1, '#ea580c');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(bgX, bgY, bgW, bgH);
+
+                ctx.fillStyle = 'rgba(20, 4, 4, 0.72)';
+                ctx.beginPath();
+                ctx.moveTo(bgX, bgY + bgH);
+                ctx.lineTo(bgX, 310);
+                ctx.lineTo(190, 175);
+                ctx.lineTo(360, 295);
+                ctx.lineTo(512, 135);
+                ctx.lineTo(680, 290);
+                ctx.lineTo(845, 185);
+                ctx.lineTo(bgX + bgW, 325);
+                ctx.lineTo(bgX + bgW, bgY + bgH);
+                ctx.closePath();
+                ctx.fill();
+
+                const sunGlow = ctx.createRadialGradient(GAME_WIDTH / 2, 220, 18, GAME_WIDTH / 2, 220, 320);
+                sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
+                sunGlow.addColorStop(0.35, 'rgba(249, 115, 22, 0.38)');
+                sunGlow.addColorStop(0.75, 'rgba(220, 38, 38, 0.14)');
+                sunGlow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+                ctx.fillStyle = sunGlow;
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH / 2, 220, 320, 0, Math.PI * 2);
+                ctx.fill();
+
+                const lavaGlow = ctx.createLinearGradient(0, GAME_HEIGHT - 160, 0, bgY + bgH);
+                lavaGlow.addColorStop(0, 'rgba(234, 88, 12, 0)');
+                lavaGlow.addColorStop(1, 'rgba(251, 146, 60, 0.35)');
+                ctx.fillStyle = lavaGlow;
+                ctx.fillRect(bgX, GAME_HEIGHT - 160, bgW, (bgY + bgH) - (GAME_HEIGHT - 160));
+
+                for (let i = 0; i < 32; i++) {
+                    const speedY = 1.1 + (i % 4) * 0.55;
+                    const swayX = Math.sin(frameCount * 0.04 + i) * 14;
+                    const ex = ((i * 79 + frameCount * 0.55 + swayX) % (GAME_WIDTH + 60)) - 30;
+                    const ey = GAME_HEIGHT - (((i * 53 + frameCount * speedY)) % (GAME_HEIGHT + 40));
+                    ctx.fillStyle = i % 2 === 0 ? 'rgba(254, 215, 170, 0.7)' : 'rgba(251, 113, 133, 0.52)';
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, 1.8 + (i % 3) * 1.1, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (STAGE.theme === 'SKY') {
+                skyGrad.addColorStop(0, '#082f49');
+                skyGrad.addColorStop(0.42, '#0369a1');
+                skyGrad.addColorStop(0.78, '#7dd3fc');
+                skyGrad.addColorStop(1, '#fef9c3');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(bgX, bgY, bgW, bgH);
+
+                ctx.fillStyle = 'rgba(12, 74, 110, 0.25)';
+                ctx.fillRect(140, bgY, 26, 380 - bgY);
+                ctx.fillRect(858, bgY, 26, 380 - bgY);
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH / 2, 230, 210, Math.PI, 0);
+                ctx.lineWidth = 14;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+                ctx.stroke();
+
+                for (let b = -2; b <= 2; b++) {
+                    const bx = GAME_WIDTH / 2 + b * 145;
+                    const rayGrad = ctx.createLinearGradient(bx, bgY, bx + 40, bgY + bgH);
+                    rayGrad.addColorStop(0, 'rgba(255, 251, 235, 0.26)');
+                    rayGrad.addColorStop(1, 'rgba(255, 251, 235, 0)');
+                    ctx.fillStyle = rayGrad;
+                    ctx.beginPath();
+                    ctx.moveTo(bx - 35, bgY);
+                    ctx.lineTo(bx + 35, bgY);
+                    ctx.lineTo(bx + 125, bgY + bgH);
+                    ctx.lineTo(bx - 25, bgY + bgH);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+                ctx.beginPath();
+                ctx.arc(130, 495, 165, 0, Math.PI * 2);
+                ctx.arc(310, 515, 195, 0, Math.PI * 2);
+                ctx.arc(512, 520, 220, 0, Math.PI * 2);
+                ctx.arc(715, 515, 195, 0, Math.PI * 2);
+                ctx.arc(895, 495, 175, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+                ctx.beginPath();
+                ctx.arc(210, 535, 150, 0, Math.PI * 2);
+                ctx.arc(512, 545, 180, 0, Math.PI * 2);
+                ctx.arc(810, 535, 155, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (STAGE.theme === 'NEON') {
+                skyGrad.addColorStop(0, '#040612');
+                skyGrad.addColorStop(0.42, '#17133d');
+                skyGrad.addColorStop(0.78, '#4a156b');
+                skyGrad.addColorStop(1, '#9d174d');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(bgX, bgY, bgW, bgH);
+
+                // 遠景の巨大ネオンリングと流れ星/光軌跡
+                ctx.save();
+                ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH * 0.5, 195, 150, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(244, 114, 182, 0.25)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH * 0.5, 195, 174, Math.sin(frameCount * 0.02), Math.sin(frameCount * 0.02) + Math.PI * 1.4);
+                ctx.stroke();
+                ctx.restore();
+
+                // サイバーグリッド床（スクロール演出付き）
+                ctx.save();
+                const scrollShift = (frameCount * 1.4) % 36;
+                ctx.strokeStyle = 'rgba(34, 211, 238, 0.2)';
+                ctx.lineWidth = 1.2;
+                for (let gx = -240; gx <= GAME_WIDTH + 240; gx += 60) {
+                    ctx.beginPath();
+                    ctx.moveTo(gx, 355);
+                    ctx.lineTo(GAME_WIDTH * 0.5 + (gx - GAME_WIDTH * 0.5) * 1.55, bgY + bgH);
+                    ctx.stroke();
+                }
+                for (let gy = 365 + scrollShift * 0.4; gy <= bgY + bgH; gy += 36) {
+                    ctx.beginPath();
+                    ctx.moveTo(bgX, gy);
+                    ctx.lineTo(bgX + bgW, gy);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // 多層ネオンビル群・看板ライン・窓明かり
+                const buildings = [
+                    { x: 24, y: 155, w: 86, h: 325, col: '#22d3ee', accent: '#67e8f9' },
+                    { x: 124, y: 210, w: 74, h: 270, col: '#f472b6', accent: '#fbcfe8' },
+                    { x: 212, y: 125, w: 98, h: 355, col: '#818cf8', accent: '#c7d2fe' },
+                    { x: 714, y: 138, w: 96, h: 342, col: '#f472b6', accent: '#fbcfe8' },
+                    { x: 824, y: 195, w: 78, h: 285, col: '#22d3ee', accent: '#67e8f9' },
+                    { x: 914, y: 115, w: 94, h: 365, col: '#c084fc', accent: '#e9d5ff' }
+                ];
+                buildings.forEach((b, idx) => {
+                    const bGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+                    bGrad.addColorStop(0, 'rgba(15, 23, 42, 0.92)');
+                    bGrad.addColorStop(1, 'rgba(5, 8, 22, 0.96)');
+                    ctx.fillStyle = bGrad;
+                    ctx.fillRect(b.x, b.y, b.w, b.h);
+
+                    ctx.save();
+                    ctx.shadowBlur = 12;
+                    ctx.shadowColor = b.col;
+                    ctx.strokeStyle = b.col;
+                    ctx.lineWidth = 2.2;
+                    ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+                    // ビル側面の縦ネオンバー
+                    ctx.fillStyle = b.accent;
+                    ctx.fillRect(b.x + 5, b.y + 12, 3, b.h - 30);
+                    ctx.restore();
+
+                    ctx.fillStyle = idx % 2 === 0 ? 'rgba(34, 211, 238, 0.5)' : 'rgba(244, 114, 182, 0.5)';
+                    for (let wy = b.y + 18; wy < b.y + b.h - 28; wy += 22) {
+                        for (let wx = b.x + 14; wx < b.x + b.w - 18; wx += 18) {
+                            if (((wx + wy + idx) % 3) !== 0) {
+                                ctx.fillRect(wx, wy, 10, 5);
+                            }
+                        }
+                    }
+                });
+
+                // 空中を走るネオン光粒
+                for (let n = 0; n < 18; n++) {
+                    const nx = ((n * 113 + frameCount * (2.5 + (n % 3))) % (GAME_WIDTH + 80)) - 40;
+                    const ny = 90 + ((n * 47) % 240);
+                    ctx.fillStyle = n % 2 === 0 ? 'rgba(34, 211, 238, 0.7)' : 'rgba(244, 114, 182, 0.7)';
+                    ctx.fillRect(nx, ny, 16, 2.5);
+                }
+
+                const neonGlow = ctx.createRadialGradient(GAME_WIDTH * 0.5, 200, 24, GAME_WIDTH * 0.5, 200, 340);
+                neonGlow.addColorStop(0, 'rgba(244, 114, 182, 0.32)');
+                neonGlow.addColorStop(0.55, 'rgba(34, 211, 238, 0.16)');
+                neonGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+                ctx.fillStyle = neonGlow;
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH * 0.5, 200, 340, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (STAGE.theme === 'ABYSS') {
+                skyGrad.addColorStop(0, '#010409');
+                skyGrad.addColorStop(0.42, '#082f49');
+                skyGrad.addColorStop(0.78, '#0f766e');
+                skyGrad.addColorStop(1, '#14b8a6');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(bgX, bgY, bgW, bgH);
+
+                // 水面からの揺らぐ光芒
+                for (let r = -2; r <= 2; r++) {
+                    const sway = Math.sin(frameCount * 0.025 + r) * 22;
+                    const rx = GAME_WIDTH * 0.5 + r * 150 + sway;
+                    const rayGrad = ctx.createLinearGradient(rx, bgY, rx + 55, bgY + bgH);
+                    rayGrad.addColorStop(0, 'rgba(153, 246, 228, 0.28)');
+                    rayGrad.addColorStop(0.6, 'rgba(45, 212, 191, 0.1)');
+                    rayGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+                    ctx.fillStyle = rayGrad;
+                    ctx.beginPath();
+                    ctx.moveTo(rx - 32, bgY);
+                    ctx.lineTo(rx + 36, bgY);
+                    ctx.lineTo(rx + 145, bgY + bgH);
+                    ctx.lineTo(rx - 25, bgY + bgH);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // 古代遺跡の円柱・浮遊する光るルーンリング
+                ctx.save();
+                ctx.strokeStyle = 'rgba(94, 234, 212, 0.28)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH * 0.5, 215, 118, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.25)';
+                ctx.lineWidth = 1.8;
+                ctx.setLineDash([10, 8]);
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH * 0.5, 215, 136, -frameCount * 0.015, -frameCount * 0.015 + Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+
+                const pillars = [95, 165, 859, 929];
+                pillars.forEach((px, idx) => {
+                    const ph = idx % 2 === 0 ? 350 : 290;
+                    const py = 480 - ph;
+                    ctx.fillStyle = 'rgba(6, 24, 38, 0.78)';
+                    ctx.fillRect(px, py, 36, ph);
+                    ctx.strokeStyle = 'rgba(94, 234, 212, 0.42)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(px, py, 36, ph);
+                    ctx.fillStyle = 'rgba(94, 234, 212, 0.35)';
+                    ctx.fillRect(px - 4, py, 44, 10);
+                });
+
+                // 幻想的な深海プランクトン＆気泡
+                for (let b = 0; b < 32; b++) {
+                    const bx = ((b * 89 + Math.sin(frameCount * 0.03 + b) * 20) % GAME_WIDTH);
+                    const by = GAME_HEIGHT - (((b * 61 + frameCount * (0.9 + (b % 3) * 0.45))) % (GAME_HEIGHT + 40));
+                    const br = 2.0 + (b % 4) * 1.3;
+                    ctx.fillStyle = b % 3 === 0 ? 'rgba(253, 224, 71, 0.55)' : 'rgba(153, 246, 228, 0.25)';
+                    ctx.strokeStyle = 'rgba(153, 246, 228, 0.65)';
+                    ctx.lineWidth = 1.3;
+                    ctx.beginPath();
+                    ctx.arc(bx, by, br, 0, Math.PI * 2);
+                    if (b % 3 === 0) ctx.fill();
+                    ctx.stroke();
+                }
+            } else {
+                skyGrad.addColorStop(0, '#02040a');
+                skyGrad.addColorStop(0.45, '#17153b');
+                skyGrad.addColorStop(0.82, '#2e1065');
+                skyGrad.addColorStop(1, '#090d16');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(bgX, bgY, bgW, bgH);
+
+                const auroraGrad = ctx.createLinearGradient(0, 30, GAME_WIDTH, 260);
+                auroraGrad.addColorStop(0, 'rgba(56, 189, 248, 0.04)');
+                auroraGrad.addColorStop(0.4, 'rgba(168, 85, 247, 0.16)');
+                auroraGrad.addColorStop(0.75, 'rgba(34, 211, 238, 0.14)');
+                auroraGrad.addColorStop(1, 'rgba(56, 189, 248, 0.02)');
+                ctx.fillStyle = auroraGrad;
+                ctx.beginPath();
+                ctx.moveTo(bgX, 140);
+                ctx.bezierCurveTo(260, 55 + Math.sin(frameCount * 0.02) * 25, 520, 220 + Math.cos(frameCount * 0.02) * 25, 780, 95);
+                ctx.lineTo(bgX + bgW, 75);
+                ctx.lineTo(bgX + bgW, 260);
+                ctx.bezierCurveTo(720, 185, 380, 290, bgX, 210);
+                ctx.closePath();
+                ctx.fill();
+
+                for (let i = 0; i < 48; i++) {
+                    const sx = (i * 97 + 31) % GAME_WIDTH;
+                    const sy = (i * 53 + 19) % 340;
+                    const twinkle = 0.25 + 0.75 * Math.abs(Math.sin(frameCount * 0.045 + i * 0.7));
+                    ctx.fillStyle = i % 5 === 0 ? `rgba(125, 211, 252, ${twinkle.toFixed(2)})` : `rgba(248, 250, 252, ${twinkle.toFixed(2)})`;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, (i % 3 === 0) ? 2.1 : 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                const moonGlow = ctx.createRadialGradient(GAME_WIDTH / 2, 205, 50, GAME_WIDTH / 2, 205, 240);
+                moonGlow.addColorStop(0, 'rgba(254, 249, 195, 0.45)');
+                moonGlow.addColorStop(0.55, 'rgba(165, 180, 252, 0.14)');
+                moonGlow.addColorStop(1, 'rgba(165, 180, 252, 0)');
+                ctx.fillStyle = moonGlow;
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH / 2, 205, 240, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fef9c3';
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH / 2, 205, 88, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(202, 138, 4, 0.16)';
+                ctx.beginPath();
+                ctx.arc(GAME_WIDTH / 2 - 22, 182, 16, 0, Math.PI * 2);
+                ctx.arc(GAME_WIDTH / 2 + 28, 224, 21, 0, Math.PI * 2);
+                ctx.arc(GAME_WIDTH / 2 - 6, 238, 11, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawFighterCard(ctx, fighter, x, y, titleLabel) {
+            const w = 230;
+            const h = 86;
+
+            ctx.save();
+            ctx.translate(x, y);
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(0, 0, w, h, 12);
+            ctx.fill();
+            ctx.strokeStyle = fighter.superMeter >= 100 ? '#facc15' : 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = fighter.superMeter >= 100 ? 2.5 : 1.5;
+            ctx.stroke();
+
+            ctx.fillStyle = fighter.accentColor;
+            ctx.font = '900 12px "Black Ops One", "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`${titleLabel} • ${fighter.spec.jpName}`, 12, 20);
+
+            for (let s = 0; s < INITIAL_STOCKS; s++) {
+                ctx.fillStyle = s < fighter.stocks ? fighter.accentColor : 'rgba(51, 65, 85, 0.75)';
+                ctx.beginPath();
+                ctx.arc(w - 18 - s * 16, 16, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const pct = Math.min(999, Math.round(fighter.damagePercent));
+            let dmgColor = '#f8fafc';
+            if (pct >= 140) dmgColor = '#ef4444';
+            else if (pct >= 90) dmgColor = '#fb923c';
+            else if (pct >= 45) dmgColor = '#facc15';
+
+            ctx.fillStyle = dmgColor;
+            ctx.font = '900 28px "Black Ops One", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText(`${pct}%`, w - 12, 52);
+
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+            ctx.beginPath();
+            ctx.roundRect(12, 62, w - 24, 9, 4);
+            ctx.fill();
+
+            const meterRatio = Math.max(0, Math.min(1, fighter.superMeter / 100));
+            ctx.fillStyle = meterRatio >= 1 ? '#facc15' : fighter.accentColor;
+            ctx.beginPath();
+            ctx.roundRect(12, 62, (w - 24) * meterRatio, 9, 4);
+            ctx.fill();
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '700 10px "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(meterRatio >= 1 ? '★ 切り札 MAX (K)!' : `必殺ゲージ ${Math.floor(fighter.superMeter)}%`, 12, 81);
+
+            ctx.restore();
+        }
+
+        function drawSmashHUD(ctx) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(GAME_WIDTH / 2 - 58, 12, 116, 40, 10);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            const mins = Math.floor(timer / 60);
+            const secs = timer % 60;
+            const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+            ctx.fillStyle = timer <= 20 ? '#fb7185' : '#f8fafc';
+            ctx.font = '900 22px "Black Ops One", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(timeStr, GAME_WIDTH / 2, 40);
+
+            drawFighterCard(ctx, p1, 24, GAME_HEIGHT - 108, 'P1');
+            const p2Title = playMode === 'ONLINE' ? 'P2' : 'CPU';
+            drawFighterCard(ctx, p2, GAME_WIDTH - 254, GAME_HEIGHT - 108, p2Title);
+
+            if (koBannerTimer > 0) {
+                koBannerTimer--;
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, koBannerTimer / 18);
+                ctx.font = '900 34px "Black Ops One", "Noto Sans JP", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#090d16';
+                ctx.lineWidth = 6;
+                ctx.strokeText(koBannerText, GAME_WIDTH / 2, GAME_HEIGHT * 0.28);
+                ctx.fillStyle = '#facc15';
+                ctx.fillText(koBannerText, GAME_WIDTH / 2, GAME_HEIGHT * 0.28);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = GAME_WIDTH * dpr;
+            canvas.height = GAME_HEIGHT * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        setInterval(() => {
+            if (gameState === 'FIGHT' && timer > 0) {
+                timer--;
+                if (timer === 0) {
+                    if (p1.stocks > p2.stocks) {
+                        showResult(1, 'タイムアップ！ストック差でPLAYER 1の勝利！');
+                    } else if (p2.stocks > p1.stocks) {
+                        showResult(2, playMode === 'ONLINE' ? 'タイムアップ！ストック差でPLAYER 2の勝利！' : 'タイムアップ！ストック差でCPUの勝利！');
+                    } else if (p1.damagePercent < p2.damagePercent) {
+                        showResult(1, 'タイムアップ！蓄積ダメージ差でPLAYER 1の勝利！');
+                    } else if (p2.damagePercent < p1.damagePercent) {
+                        showResult(2, playMode === 'ONLINE' ? 'タイムアップ！蓄積ダメージ差でPLAYER 2の勝利！' : 'タイムアップ！蓄積ダメージ差でCPUの勝利！');
+                    } else {
+                        showResult(0, '完全引き分け！');
+                    }
+                }
+            }
+        }, 1000);
+
+        function updateGame() {
+            frameCount++;
+
+            if (screenShake > 0) {
+                screenShake = Math.max(0, screenShake - 0.85);
+            }
+
+            if (gameState !== 'MENU') {
+                const minX = Math.min(p1.x, p2.x) - 110;
+                const maxX = Math.max(p1.x, p2.x) + 110;
+                const minY = Math.min(p1.y - p1.height, p2.y - p2.height) - 90;
+                const maxY = Math.max(p1.y, p2.y) + 75;
+
+                const spanX = Math.max(560, maxX - minX);
+                const spanY = Math.max(340, maxY - minY);
+
+                const desiredZoom = Math.max(0.72, Math.min(1.15, Math.min(GAME_WIDTH / spanX, GAME_HEIGHT / spanY)));
+                const midX = (minX + maxX) * 0.5;
+                const midY = (minY + maxY) * 0.5;
+
+                const clampedX = Math.max(GAME_WIDTH * 0.32, Math.min(GAME_WIDTH * 0.68, midX));
+                const clampedY = Math.max(GAME_HEIGHT * 0.34, Math.min(GAME_HEIGHT * 0.62, midY));
+
+                cameraState.zoom += (desiredZoom - cameraState.zoom) * 0.08;
+                cameraState.x += (clampedX - cameraState.x) * 0.1;
+                cameraState.y += (clampedY - cameraState.y) * 0.1;
+            } else {
+                cameraState.x += (GAME_WIDTH * 0.5 - cameraState.x) * 0.12;
+                cameraState.y += (GAME_HEIGHT * 0.5 - cameraState.y) * 0.12;
+                cameraState.zoom += (1.0 - cameraState.zoom) * 0.12;
+            }
+
+            if (hitstopFrames > 0) {
+                hitstopFrames--;
+                return;
+            }
+
+            if (gameState === 'INTRO') {
+                introTimer--;
+                if (introTimer === 35) {
+                    addFloatingText(GAME_WIDTH / 2, GAME_HEIGHT * 0.36, 'SMASH!!', '#facc15');
+                    playSound('jump');
+                }
+                if (introTimer <= 0) {
+                    gameState = 'FIGHT';
+                }
+            }
+
+            if (gameState === 'FIGHT' || gameState === 'INTRO') {
+                const p1Input = getPlayerInput(p1.controls);
+                let p2Input;
+
+                if (playMode === 'ONLINE' && onlineConnected) {
+                    if (isOnlineHost) {
+                        p2Input = { ...remoteInputState };
+                        remoteInputState.upPressed = false;
+                        remoteInputState.attackPressed = false;
+                        remoteInputState.specialPressed = false;
+                        p1.update(p2, p1Input);
+                        p2.update(p1, p2Input);
+
+                        if (frameCount - lastSentSnapshotFrame >= 2) {
+                            lastSentSnapshotFrame = frameCount;
+                            sendOnlineMessage({
+                                type: 'STATE_SYNC',
+                                timer,
+                                p1: {
+                                    x: p1.x, y: p1.y, vx: p1.vx, vy: p1.vy, facing: p1.facing,
+                                    damagePercent: p1.damagePercent, superMeter: p1.superMeter,
+                                    stocks: p1.stocks, state: p1.state, isGrounded: p1.isGrounded
+                                },
+                                p2: {
+                                    x: p2.x, y: p2.y, vx: p2.vx, vy: p2.vy, facing: p2.facing,
+                                    damagePercent: p2.damagePercent, superMeter: p2.superMeter,
+                                    stocks: p2.stocks, state: p2.state, isGrounded: p2.isGrounded
+                                }
+                            });
+                        }
+                    } else {
+                        sendOnlineMessage({ type: 'INPUT', input: p1Input });
+                        p1.update(p2, p1Input);
+                        p2.update(p1, {
+                            left: false, right: false, up: false, down: false,
+                            upPressed: false, attackPressed: false, specialPressed: false, shield: false
+                        });
+                    }
+                } else if (playMode === 'TRAINING') {
+                    p2Input = trainingDummyActive
+                        ? getCPUInput(p2, p1)
+                        : { left: false, right: false, up: false, down: false, upPressed: false, attackPressed: false, specialPressed: false, shield: false };
+                    p1.update(p2, p1Input);
+                    p2.update(p1, p2Input);
+                } else {
+                    p2Input = getCPUInput(p2, p1);
+                    p1.update(p2, p1Input);
+                    p2.update(p1, p2Input);
+                }
+
+                if (gameState === 'FIGHT') {
+                    const hb1 = p1.getActiveHitbox();
+                    if (hb1 && !p1.hasHitThisAttack) {
+                        const targetTop = p2.y - p2.height;
+                        const targetBottom = p2.y;
+                        const targetHalfW = p2.width * 0.65;
+                        const hitX = Math.abs(hb1.cx - p2.x) <= hb1.halfW + targetHalfW;
+                        const hitY = hb1.bottomY >= targetTop && hb1.topY <= targetBottom;
+                        if (hitX && hitY) {
+                            const hit = p2.takeHit(hb1.damage, hb1.baseKb, hb1.kbGrowth, hb1.angle, hb1.dir, p1);
+                            if (hit) p1.hasHitThisAttack = true;
+                        }
+                    }
+
+                    const hb2 = p2.getActiveHitbox();
+                    if (hb2 && !p2.hasHitThisAttack) {
+                        const targetTop = p1.y - p1.height;
+                        const targetBottom = p1.y;
+                        const targetHalfW = p1.width * 0.65;
+                        const hitX = Math.abs(hb2.cx - p1.x) <= hb2.halfW + targetHalfW;
+                        const hitY = hb2.bottomY >= targetTop && hb2.topY <= targetBottom;
+                        if (hitX && hitY) {
+                            const hit = p1.takeHit(hb2.damage, hb2.baseKb, hb2.kbGrowth, hb2.angle, hb2.dir, p2);
+                            if (hit) p2.hasHitThisAttack = true;
+                        }
+                    }
+                }
+            }
+
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const pr = projectiles[i];
+                pr.update();
+                if (!pr.active) {
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+
+                for (let j = i - 1; j >= 0; j--) {
+                    const other = projectiles[j];
+                    if (other && other.active && other.owner !== pr.owner) {
+                        if (Math.hypot(pr.x - other.x, pr.y - other.y) < pr.radius + other.radius) {
+                            spawnHitSparks((pr.x + other.x) * 0.5, (pr.y + other.y) * 0.5, '#facc15', 10, 0.9);
+                            playSound('block');
+                            if (!pr.isSuper) pr.active = false;
+                            if (!other.isSuper) other.active = false;
+                            break;
+                        }
+                    }
+                }
+                if (!pr.active) {
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+
+                const target = pr.owner.id === 1 ? p2 : p1;
+                if (gameState === 'FIGHT' && target.invincibleTimer === 0) {
+                    const hitX = Math.abs(pr.x - target.x) <= pr.radius + target.width * 0.6;
+                    const hitY = pr.y + pr.radius >= target.y - target.height && pr.y - pr.radius <= target.y;
+                    if (hitX && hitY) {
+                        target.takeHit(pr.damage, pr.baseKb, pr.kbGrowth, pr.angle, pr.dir, pr.owner);
+                        if (!pr.isSuper) {
+                            pr.active = false;
+                            projectiles.splice(i, 1);
+                        }
+                    }
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.vy += pt.gravity;
+                pt.life--;
+                pt.alpha = Math.max(0, pt.life / 24);
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy;
+                ft.life--;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        function renderGame() {
+            ctx.save();
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake * 1.4;
+                const sy = (Math.random() - 0.5) * screenShake * 1.4;
+                ctx.translate(sx, sy);
+            }
+
+            ctx.save();
+            const bgParallaxX = (GAME_WIDTH * 0.5 - cameraState.x) * 0.25;
+            const bgParallaxY = (GAME_HEIGHT * 0.5 - cameraState.y) * 0.25;
+            ctx.translate(bgParallaxX, bgParallaxY);
+            drawStage(ctx);
+            ctx.restore();
+
+            ctx.save();
+            ctx.translate(GAME_WIDTH * 0.5, GAME_HEIGHT * 0.5);
+            ctx.scale(cameraState.zoom, cameraState.zoom);
+            ctx.translate(-cameraState.x, -cameraState.y);
+
+            const m = STAGE.main;
+            const underGlow = ctx.createRadialGradient(m.x + m.w / 2, m.y + 60, 20, m.x + m.w / 2, m.y + 60, m.w * 0.65);
+            if (STAGE.theme === 'VOLCANO') {
+                underGlow.addColorStop(0, 'rgba(249, 115, 22, 0.35)');
+                underGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            } else if (STAGE.theme === 'SKY') {
+                underGlow.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
+                underGlow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+            } else if (STAGE.theme === 'NEON') {
+                underGlow.addColorStop(0, 'rgba(244, 114, 182, 0.34)');
+                underGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            } else if (STAGE.theme === 'ABYSS') {
+                underGlow.addColorStop(0, 'rgba(45, 212, 191, 0.34)');
+                underGlow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+            } else {
+                underGlow.addColorStop(0, 'rgba(56, 189, 248, 0.26)');
+                underGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            }
+            ctx.fillStyle = underGlow;
+            ctx.beginPath();
+            ctx.ellipse(m.x + m.w / 2, m.y + 70, m.w * 0.58, 95, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const baseGrad = ctx.createLinearGradient(0, m.y, 0, m.y + 135);
+            if (STAGE.theme === 'VOLCANO') {
+                baseGrad.addColorStop(0, '#7c2d12');
+                baseGrad.addColorStop(0.55, '#292524');
+                baseGrad.addColorStop(1, '#0c0a09');
+            } else if (STAGE.theme === 'SKY') {
+                baseGrad.addColorStop(0, '#ffffff');
+                baseGrad.addColorStop(0.55, '#cbd5e1');
+                baseGrad.addColorStop(1, '#64748b');
+            } else if (STAGE.theme === 'NEON') {
+                baseGrad.addColorStop(0, '#312e81');
+                baseGrad.addColorStop(0.55, '#1e1b4b');
+                baseGrad.addColorStop(1, '#090d16');
+            } else if (STAGE.theme === 'ABYSS') {
+                baseGrad.addColorStop(0, '#115e59');
+                baseGrad.addColorStop(0.55, '#134e4a');
+                baseGrad.addColorStop(1, '#042f2e');
+            } else {
+                baseGrad.addColorStop(0, '#334155');
+                baseGrad.addColorStop(0.55, '#0f172a');
+                baseGrad.addColorStop(1, '#020617');
+            }
+            ctx.fillStyle = baseGrad;
+            ctx.beginPath();
+            ctx.moveTo(m.x, m.y);
+            ctx.lineTo(m.x + m.w, m.y);
+            ctx.lineTo(m.x + m.w - 90, m.y + 95);
+            ctx.lineTo(m.x + m.w / 2, m.y + 135);
+            ctx.lineTo(m.x + 90, m.y + 95);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = STAGE.theme === 'VOLCANO' ? '#fb923c' : (STAGE.theme === 'SKY' ? '#facc15' : (STAGE.theme === 'NEON' ? '#22d3ee' : (STAGE.theme === 'ABYSS' ? '#5eead4' : '#6366f1')));
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.save();
+            ctx.strokeStyle = STAGE.theme === 'VOLCANO' ? 'rgba(251, 146, 60, 0.35)' : (STAGE.theme === 'SKY' ? 'rgba(234, 179, 8, 0.35)' : (STAGE.theme === 'NEON' ? 'rgba(244, 114, 182, 0.42)' : (STAGE.theme === 'ABYSS' ? 'rgba(94, 234, 212, 0.38)' : 'rgba(56, 189, 248, 0.32)')));
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(m.x + 70, m.y + 38);
+            ctx.lineTo(m.x + m.w / 2, m.y + 92);
+            ctx.lineTo(m.x + m.w - 70, m.y + 38);
+            ctx.stroke();
+            ctx.restore();
+
+            const deckGrad = ctx.createLinearGradient(0, m.y, 0, m.y + 14);
+            if (STAGE.theme === 'VOLCANO') {
+                deckGrad.addColorStop(0, '#ea580c');
+                deckGrad.addColorStop(1, '#7c2d12');
+            } else if (STAGE.theme === 'SKY') {
+                deckGrad.addColorStop(0, '#fef08a');
+                deckGrad.addColorStop(1, '#e2e8f0');
+            } else if (STAGE.theme === 'NEON') {
+                deckGrad.addColorStop(0, '#22d3ee');
+                deckGrad.addColorStop(1, '#db2777');
+            } else if (STAGE.theme === 'ABYSS') {
+                deckGrad.addColorStop(0, '#5eead4');
+                deckGrad.addColorStop(1, '#0f766e');
+            } else {
+                deckGrad.addColorStop(0, '#38bdf8');
+                deckGrad.addColorStop(1, '#1e1b4b');
+            }
+            ctx.fillStyle = deckGrad;
+            ctx.fillRect(m.x, m.y, m.w, 14);
+
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(m.x, m.y, 14, 10);
+            ctx.fillRect(m.x + m.w - 14, m.y, 14, 10);
+
+            STAGE.platforms.forEach(p => {
+                const platGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+                if (STAGE.theme === 'SKY') {
+                    platGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+                    platGrad.addColorStop(1, 'rgba(186, 230, 253, 0.48)');
+                } else if (STAGE.theme === 'NEON') {
+                    platGrad.addColorStop(0, 'rgba(34, 211, 238, 0.72)');
+                    platGrad.addColorStop(1, 'rgba(219, 39, 119, 0.55)');
+                } else if (STAGE.theme === 'ABYSS') {
+                    platGrad.addColorStop(0, 'rgba(94, 234, 212, 0.72)');
+                    platGrad.addColorStop(1, 'rgba(15, 118, 110, 0.65)');
+                } else {
+                    platGrad.addColorStop(0, 'rgba(125, 211, 252, 0.62)');
+                    platGrad.addColorStop(1, 'rgba(30, 41, 59, 0.72)');
+                }
+                ctx.fillStyle = platGrad;
+                ctx.beginPath();
+                ctx.roundRect(p.x, p.y, p.w, p.h, 5);
+                ctx.fill();
+                ctx.strokeStyle = STAGE.theme === 'SKY' ? '#facc15' : (STAGE.theme === 'NEON' ? '#f472b6' : (STAGE.theme === 'ABYSS' ? '#99f6e4' : '#38bdf8'));
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x + p.w, p.y);
+                ctx.stroke();
+            });
+
+            if (gameState !== 'MENU') {
+                p1.draw(ctx);
+                p2.draw(ctx);
+            }
+
+            projectiles.forEach(pr => pr.draw(ctx));
+
+            particles.forEach(pt => {
+                ctx.save();
+                ctx.globalAlpha = pt.alpha;
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, ft.life / 18);
+                ctx.font = '900 18px "Black Ops One", "Noto Sans JP", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#090d16';
+                ctx.lineWidth = 4;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            ctx.restore();
+
+            if (gameState !== 'MENU') {
+                drawSmashHUD(ctx);
+            }
+
+            ctx.restore();
+        }
+
+        function loop() {
+            updateGame();
+            renderGame();
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>
